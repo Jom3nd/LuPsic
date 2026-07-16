@@ -51,11 +51,11 @@ export async function criarSessao(data: any, userId: number) {
         where: {
             id: Number(data.pacienteId),
             profissionalId: userId
-        },
+        } as any,
         include: {
             usuario: true
         }
-    });
+    } as any) as any;
 
     if (!paciente) {
         throw new Error("Paciente não encontrado");
@@ -79,7 +79,7 @@ export async function criarSessao(data: any, userId: number) {
 
     return {
         tipo: "acao",
-        message: `Sessão agendada para ${paciente.usuario?.nome || "Paciente"} em ${dataConvertida.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}`,
+        message: `Sessão agendada para ${paciente?.usuario?.nome || "Paciente"} em ${dataConvertida.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}`,
         data: sessao
     };
 }

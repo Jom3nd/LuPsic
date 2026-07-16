@@ -33,9 +33,9 @@ export async function criarPaciente(data: CriarPacienteDTO, userId: number) {
             idade: data.idade,
             usuarioId: novoUsuario.id,
             profissionalId: userId,
-        },
+        } as any,
         include: { usuario: true }
-    });
+    } as any);
     })
 }
 
@@ -43,7 +43,7 @@ export async function listarPacientes(profissionalId: number) {
     return await prisma.paciente.findMany({
         where: {
             profissionalId: profissionalId
-        },
+        } as any,
         include: {
             usuario: {
                 select: { id: true, nome: true, email: true, role: true }

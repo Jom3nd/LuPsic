@@ -2,24 +2,51 @@ import { chamarOllamaComIA } from "./ollama.client";
 import { tools, toolMap, validarTool } from "./ai.tools";
 import prisma from "../lib/prisma";
 
-function gerarPromptInterpretacao(mensagem: string, pacientes: any[], dataAtual: string) {
+function construirPersona(usuarioContext?: { role?: string; especialidade?: string | null }) {
+    const role = usuarioContext?.role?.toUpperCase() || "PROFISSIONAL";
+    const especialidade = usuarioContext?.especialidade?.trim();
+
+    if (role === "FUNCIONARIO") {
+        return `Você é uma assistente administrativa para a clínica. Atue como uma assistente administrativa, auxiliando na gestão da clínica por meio de análises e automações. Foque em resumos e relatórios de utilização de salas, ocupação e conflitos de agenda, sugestões de otimização, identificação de cancelamentos e faltas recorrentes, criação de documentos administrativos, avisos para pacientes e colaboradores, respostas sobre procedimentos internos e transformação de dados em tabelas, listas e relatórios claros.`;
+    }
+
+    if (role === "PACIENTE") {
+        return `Você é um assistente voltado ao paciente, com linguagem simples, acolhedora e objetiva.`;
+    }
+
+    if (role === "MASTER") {
+        return `Você é um assistente administrativo e operacional, com foco em gestão clínica, permissões e organização do sistema.`;
+    }
+
+    return `Você é um assistente clínico para psicólogos, com foco em organização, atendimento e suporte terapêutico.`;
+}
+
+function gerarPromptInterpretacao(mensagem: string, pacientes: any[], dataAtual: string, usuarioContext?: { role?: string; especialidade?: string | null }) {
     const listaPacientes = pacientes.map(p => `- ID: ${p.id}, Nome: ${p.name}`).join("\n");
+    const persona = construirPersona(usuarioContext);
+    const especialidade = usuarioContext?.especialidade?.trim();
 
     return `
 Data e hora atual: ${dataAtual}
 
+${especialidade ? `Especialidade do usuário autenticado: ${especialidade}` : ""}
+
 Lista de pacientes cadastrados:
 ${listaPacientes || "Nenhum paciente cadastrado."}
 
-Você é um interpretador de comandos clínicos. Analise a mensagem do usuário e identifique TODAS as ações desejadas.
+${persona}
+
+Analise a mensagem do usuário e identifique TODAS as ações desejadas.
 
 Ações possíveis:
 ${JSON.stringify(tools, null, 2)}
 
 REGRAS:
-1. Se o usuário pedir mais de uma coisa (ex: criar paciente E agendar sessão), retorne todas as ações na lista "actions".
+1. Se o usuário pedir mais de uma coisa, retorne todas as ações na lista "actions".
 2. Para "criar_sessao", se o paciente acabou de ser mencionado para criação na mesma mensagem mas ainda não tem ID real, use "pacienteId": 0.
-3. Retorne SEMPRE um JSON no formato:
+3. Use apenas informações disponíveis no sistema, nunca invente dados.
+4. Respeite as permissões do usuário autenticado e peça esclarecimentos quando a solicitação for ambígua.
+5. Retorne SEMPRE um JSON no formato:
 {
     "actions": [
         { "action": "nome_da_acao", "data": {} }
@@ -38,16 +65,18 @@ Mensagem do Usuário: ${mensagem}
 }
 
 
-async function interpretarComQwen(mensagem: string, pacientes: any[], dataAtual: string) {
-    const prompt = gerarPromptInterpretacao(mensagem, pacientes, dataAtual);
+async function interpretarComQwen(mensagem: string, pacientes: any[], dataAtual: string, usuarioContext?: { role?: string; especialidade?: string | null }) {
+    const prompt = gerarPromptInterpretacao(mensagem, pacientes, dataAtual, usuarioContext);
     return await chamarOllamaComIA("qwen2.5-coder:7b", prompt);
 }
 
-async function responderComLlama(mensagem: string) {
+async function responderComLlama(mensagem: string, usuarioContext?: { role?: string; especialidade?: string | null }) {
+    const persona = construirPersona(usuarioContext);
     const prompt = `
-Você é um assistente clínico para psicólogos.
+${persona}
 
-Responda de forma clara, profissional e objetiva.
+Responda de forma clara, profissional e objetiva, usando apenas informações disponíveis no sistema.
+Se a solicitação for ambígua, peça esclarecimentos.
 
 Mensagem:
 ${mensagem}
@@ -100,25 +129,49 @@ async function executarAcao(parsed: any, userId: number) {
     }
 }
 
-export async function processarIA(mensagem: string, userId: number) {
-    // Buscar pacientes do profissional para dar contexto à IA
-    const pacientesRaw = await prisma.paciente.findMany({
-        where: { profissionalId: userId },
-        include: {
-            usuario: {
-                select: { nome: true }
-            }
-        }
-    });
+export async function processarIA(mensagem: string, userId: number, usuarioContext?: { role?: string; especialidade?: string | null }) {
+    let perfilUsuario: { role?: string; especialidade?: string | null } | undefined = usuarioContext;
 
-    const pacientes = pacientesRaw.map(p => ({
-        id: p.id,
-        name: p.usuario?.nome || "Sem Nome"
-    }));
+    try {
+        const perfilUsuarioBase = usuarioContext ?? await prisma.usuario.findUnique({
+            where: { id: userId },
+            select: { role: true } as any
+        }) as any;
+
+        perfilUsuario = perfilUsuarioBase
+            ? {
+                role: perfilUsuarioBase.role,
+                especialidade: usuarioContext?.especialidade ?? null
+            }
+            : undefined;
+    } catch (error) {
+        console.warn("Não foi possível obter contexto do usuário para a IA:", error);
+    }
+
+    let pacientes: any[] = [];
+
+    try {
+        const pacientesRaw = await prisma.paciente.findMany({
+            where: { profissionalId: userId } as any,
+            include: {
+                usuario: {
+                    select: { nome: true }
+                }
+            }
+        } as any) as any;
+
+        pacientes = pacientesRaw.map((p: any) => ({
+            id: p.id,
+            name: p.usuario?.nome || "Sem Nome"
+        }));
+    } catch (error) {
+        console.warn("Não foi possível carregar pacientes para o contexto da IA:", error);
+        pacientes = [];
+    }
 
     const dataAtual = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" });
 
-    const interpretacao = await interpretarComQwen(mensagem, pacientes, dataAtual);
+    const interpretacao = await interpretarComQwen(mensagem, pacientes, dataAtual, perfilUsuario);
 
     let parsed;
 
@@ -134,7 +187,7 @@ export async function processarIA(mensagem: string, userId: number) {
         parsed = JSON.parse(clean);
     } catch (error) {
         console.error("Erro ao processar JSON da IA:", error);
-        const resposta = await responderComLlama(mensagem);
+        const resposta = await responderComLlama(mensagem, perfilUsuario);
 
         return {
             tipo: "resposta",
@@ -146,7 +199,7 @@ export async function processarIA(mensagem: string, userId: number) {
     const actions = parsed.actions || (parsed.action ? [parsed] : []);
 
     if (actions.length === 0 || (actions.length === 1 && actions[0].action === "responder")) {
-        const resposta = await responderComLlama(mensagem);
+        const resposta = await responderComLlama(mensagem, perfilUsuario);
         return { tipo: "resposta", conteudo: resposta };
     }
 
@@ -177,4 +230,4 @@ export async function processarIA(mensagem: string, userId: number) {
         conteudo: resultados.join(" | "),
         data: actions
     };
-}
+}
