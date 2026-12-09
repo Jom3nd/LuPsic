@@ -11,9 +11,21 @@ jest.mock("../../auth/auth.middleware", () => ({
     }
 }));
 
+jest.mock("../../lib/prisma", () => ({
+    __esModule: true,
+    default: {
+        paciente: {
+            findMany: jest.fn().mockResolvedValue([])
+        }
+    }
+}));
+
 // MOCK OLLAMA
 jest.mock("../../ai/ollama.client", () => ({
-    chamarOllamaComIA: jest.fn().mockResolvedValue("Resposta mockada")
+    ...jest.requireActual("../../ai/ollama.client"),
+    chamarOllamaComIA: jest.fn().mockResolvedValue(
+        JSON.stringify({ actions: [{ action: "responder", data: {} }] })
+    )
 }));
 
 import app from "../../app";
@@ -84,7 +96,18 @@ describe("Testando endpoints IA", () => {
         .send({ message: "Olá IA!" });
 
     expect(response.status).toBe(200);
-    expect(ollamaClient.chamarOllamaComIA).toHaveBeenCalled();
+    expect(ollamaClient.chamarOllamaComIA).toHaveBeenNthCalledWith(
+        1,
+        "qwen3:4b",
+        expect.any(String),
+        "command"
+    );
+    expect(ollamaClient.chamarOllamaComIA).toHaveBeenNthCalledWith(
+        2,
+        "qwen3:4b",
+        expect.any(String),
+        "assistant"
+    );
 });
 
 });

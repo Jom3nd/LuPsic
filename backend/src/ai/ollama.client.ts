@@ -1,5 +1,9 @@
 import axios from "axios";
 
+export const QWEN_MODEL = "qwen3:4b";
+
+export type OllamaPromptMode = "command" | "assistant";
+
 /** Resultado parseado da IA com ações válidas */
 interface IAActionsParsed {
     actions?: IAAction[];
@@ -16,16 +20,17 @@ const ACTIONS_PERMITIDAS = ["criar_paciente", "criar_sessao", "responder"] as co
 
 export async function chamarOllamaComIA(
     model: string,
-    userInput: string
+    userInput: string,
+    mode: OllamaPromptMode = "assistant"
 ): Promise<string> {
     let systemPrompt = "";
 
-    switch (model) {
+    switch (mode) {
 
         // =========================
         // INTERPRETADOR DE COMANDOS
         // =========================
-        case "qwen2.5:4b":
+        case "command":
             systemPrompt = `
 Você é um roteador de intenções clínicas.
 Retorne SOMENTE JSON válido.
@@ -61,7 +66,7 @@ Use APENAS a mensagem atual. Nunca explique. Nunca use markdown. Responda em uma
         // =========================
         // ASSISTENTE CLÍNICO
         // =========================
-        case "qwen2.5:4b-chat":
+        case "assistant":
             systemPrompt = `
 Você é um assistente clínico para psicólogos.
 
@@ -93,7 +98,7 @@ MENSAGEM ATUAL:
     // =========================
     // QWEN COM VALIDATOR LOOP
     // =========================
-    if (model === "qwen2.5:4b") {
+    if (mode === "command") {
         try {
             return await interpretarComRetry(promptFinal, model);
         } catch (error) {

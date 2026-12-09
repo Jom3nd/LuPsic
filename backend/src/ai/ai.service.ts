@@ -1,4 +1,4 @@
-import { chamarOllamaComIA } from "./ollama.client";
+import { chamarOllamaComIA, QWEN_MODEL } from "./ollama.client";
 import { tools, toolMap, validarTool } from "./ai.tools";
 import prisma from "../lib/prisma";
 import type { ToolActionResult, ParsedAction } from "./ai.tools";
@@ -68,7 +68,7 @@ Mensagem do Usuário: ${mensagem}
 
 async function interpretarComQwen(mensagem: string, pacientes: PacienteContexto[], dataAtual: string): Promise<string> {
     const prompt = gerarPromptInterpretacao(mensagem, pacientes, dataAtual);
-    return await chamarOllamaComIA("qwen2.5:4b", prompt);
+    return await chamarOllamaComIA(QWEN_MODEL, prompt, "command");
 }
 
 async function responderComQwenChat(mensagem: string): Promise<string> {
@@ -81,7 +81,7 @@ Mensagem:
 ${mensagem}
 `;
 
-    return await chamarOllamaComIA("qwen2.5:4b-chat", prompt);
+    return await chamarOllamaComIA(QWEN_MODEL, prompt, "assistant");
 }
 
 async function executarAcao(parsed: ParsedAction, userId: number): Promise<ToolActionResult> {

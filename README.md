@@ -21,7 +21,7 @@ O **LuPsic** é uma plataforma robusta desenvolvida para otimizar o fluxo de tra
 - **Frontend**: React, Vite, TypeScript, Tailwind CSS.
 - **Banco de Dados**: PostgreSQL com Prisma ORM.
 - **Infraestrutura**: Docker & Docker Compose.
-- **Modelos de IA**: Qwen2.5:4b (via Ollama).
+- **Modelo de IA**: Qwen3:4b (via Ollama), usado para interpretar comandos e gerar respostas.
 
 ## Projeto em desenvolvimento
 
