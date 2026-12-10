@@ -5,4 +5,4 @@ dist
 
 /src/generated/prisma
 /prisma/update-master-password.ts
-
+/src/scripts/
