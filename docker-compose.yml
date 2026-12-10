@@ -1,46 +1,125 @@
+version: '3.9'
+
 services:
-  # Banco de Dados
+  # Banco de Dados PostgreSQL
   db:
     image: postgres:15-alpine
     container_name: psicologo-db
     restart: always
     environment:
-      POSTGRES_USER: user
-      POSTGRES_PASSWORD: password
-      POSTGRES_DB: psicologo_db
+      POSTGRES_USER: ${POSTGRES_USER:-user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      POSTGRES_DB: ${POSTGRES_DB:-psicologo_db}
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-user} -d ${POSTGRES_DB:-psicologo_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - app-network
 
-  # Backend API
-  backend:
-    build: ./backend
-    container_name: psicologo-backend
-    restart: always
-    ports:
-      - "3000:3000"
-    env_file:
-      - ./backend/.env
-    environment:
-      DATABASE_URL: "postgresql://user:password@db:5432/psicologo_db?schema=public"
-      JWT_SECRET: "JWT_SECRET"
-      OLLAMA_URL: "http://host.docker.internal:11434"
-      PORT: 3000
-    depends_on:
-      - db
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-
-  # Frontend Web
-  frontend:
-    build: ./frontend/mindful-assistant
-    container_name: psicologo-frontend
+  # Nginx - Proxy reverso com headers de segurança e suporte a multitenant
+  nginx:
+    build:
+      context: docker-nginx
+      dockerfile: Dockerfile
+    container_name: psicologo-nginx
     restart: always
     ports:
       - "80:80"
+      - "443:443"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+    volumes:
+      - ./docker-nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - nginx_static_cache:/usr/share/nginx/html:ro
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
 
+  # Backend API - Node.js/Express
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: production  # Usa multi-stage build
+    container_name: psicologo-backend
+    restart: always
+    env_file:
+      - ./backend/.env
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      JWT_SECRET: ${JWT_SECRET}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      NODE_ENV: production
+      PORT: 3000
+    depends_on:
+      db:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-vertex --quiet --tries=1 --spider http://localhost:${PORT:-3000}/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Frontend Web - React app servido pelo Nginx
+  frontend:
+    build:
+      context: ./frontend/mindful-assistant
+      dockerfile: Dockerfile
+      args:
+        - REACT_APP_API_URL=/api
+    container_name: psicologo-frontend
+    restart: always
+    volumes:
+      - nginx_static_cache:/usr/share/nginx/html
+    networks:
+      - app-network
+
+  # Redis (opcional - para cache e sessões)
+  redis:
+    image: redis:7-alpine
+    container_name: psicologo-redis
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - app-network
+
+  # Ollama (se for executado localmente, pode ser removido)
+  # ollama:
+  #   image: ollama/ollama:latest
+  #   container_name: psicologo-ollama
+  #   ports:
+  #     - "11434:11434"
+  #   volumes:
+  #     - ollama_models:/root/.ollama
+  #   networks:
+  #     - app-network
+
+# Volumes persistidos
 volumes:
   postgres_data:
+  redis_data:
+  nginx_static_cache:
+  # ollama_models:
+
+# Rede dedicada
+networks:
+  app-network:
+    driver: bridge

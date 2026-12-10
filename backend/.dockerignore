@@ -7,3 +7,6 @@ Dockerfile
 .gitignore
 npm-debug.log
 src/prisma/update-master-password.ts
+src/scripts/
+src/tests/quality/
+src/tests/test-utils.ts

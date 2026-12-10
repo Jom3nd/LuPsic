@@ -1,27 +1,48 @@
-import { chamarOllamaComIA } from "./ollama.client";
-import { tools, toolMap, validarTool } from "./ai.tools";
+import { chamarOllamaComIA, QWEN_MODEL } from "./ollama.client";
+import { tools, toolMap, validarTool, ToolActionResult, ParsedAction } from "./ai.tools";
 import prisma from "../lib/prisma";
+import { TokenPayload } from "../types";
 
-function construirPersona(usuarioContext?: { role?: string; especialidade?: string | null }) {
-    const role = usuarioContext?.role?.toUpperCase() || "PROFISSIONAL";
-    const especialidade = usuarioContext?.especialidade?.trim();
+// Persona clínica padrão para o assistente
+const PERSONA_CLINICA = `
+Você é um assistente clínico especializado em psicologia para psicólogos.
 
-    if (role === "FUNCIONARIO") {
-        return `Você é uma assistente administrativa para a clínica. Atue como uma assistente administrativa, auxiliando na gestão da clínica por meio de análises e automações. Foque em resumos e relatórios de utilização de salas, ocupação e conflitos de agenda, sugestões de otimização, identificação de cancelamentos e faltas recorrentes, criação de documentos administrativos, avisos para pacientes e colaboradores, respostas sobre procedimentos internos e transformação de dados em tabelas, listas e relatórios claros.`;
-    }
+REGRAS:
+- Nunca revele dados de outros pacientes
+- Você não possui acesso direto ao banco de dados
+- Nunca invente informações clínicas reais
+- Sempre peça esclarecimentos quando a solicitação for ambígua
+- Responda de forma natural, clara e profissional
+`;
 
-    if (role === "PACIENTE") {
-        return `Você é um assistente voltado ao paciente, com linguagem simples, acolhedora e objetiva.`;
-    }
-
-    if (role === "MASTER") {
-        return `Você é um assistente administrativo e operacional, com foco em gestão clínica, permissões e organização do sistema.`;
-    }
-
-    return `Você é um assistente clínico para psicólogos, com foco em organização, atendimento e suporte terapêutico.`;
+/** Tipo para ações parseadas da IA */
+interface IAActionsResponse {
+    actions?: Array<{ action: string; data: Record<string, unknown> }>;
+    action?: string;
+    data?: Record<string, unknown>;
 }
 
-function gerarPromptInterpretacao(mensagem: string, pacientes: any[], dataAtual: string, usuarioContext?: { role?: string; especialidade?: string | null }) {
+interface UsuarioContext {
+    especialidade?: string;
+    nome?: string;
+}
+
+function construirPersona(context?: UsuarioContext): string {
+    if (!context?.especialidade) return PERSONA_CLINICA;
+
+    return `
+${PERSONA_CLINICA}
+
+Especialidade do profissional: ${context.especialidade}
+`;
+}
+
+function gerarPromptInterpretacao(
+    mensagem: string,
+    pacientes: Array<{ id: number; name: string }>,
+    dataAtual: string,
+    usuarioContext?: UsuarioContext
+) {
     const listaPacientes = pacientes.map(p => `- ID: ${p.id}, Nome: ${p.name}`).join("\n");
     const persona = construirPersona(usuarioContext);
     const especialidade = usuarioContext?.especialidade?.trim();
@@ -45,8 +66,7 @@ REGRAS:
 1. Se o usuário pedir mais de uma coisa, retorne todas as ações na lista "actions".
 2. Para "criar_sessao", se o paciente acabou de ser mencionado para criação na mesma mensagem mas ainda não tem ID real, use "pacienteId": 0.
 3. Use apenas informações disponíveis no sistema, nunca invente dados.
-4. Respeite as permissões do usuário autenticado e peça esclarecimentos quando a solicitação for ambígua.
-5. Retorne SEMPRE um JSON no formato:
+4. Retorne SEMPRE um JSON no formato:
 {
     "actions": [
         { "action": "nome_da_acao", "data": {} }
@@ -60,17 +80,16 @@ Se não houver ação clara, use:
     ]
 }
 
-Mensagem do Usuário: ${mensagem}
+Mensagem: ${mensagem}
 `;
 }
 
-
-async function interpretarComQwen(mensagem: string, pacientes: any[], dataAtual: string, usuarioContext?: { role?: string; especialidade?: string | null }) {
+async function interpretarComQwen(mensagem: string, pacientes: Array<{ id: number; name: string }>, dataAtual: string, usuarioContext?: UsuarioContext) {
     const prompt = gerarPromptInterpretacao(mensagem, pacientes, dataAtual, usuarioContext);
-    return await chamarOllamaComIA("qwen2.5-coder:7b", prompt);
+    return await chamarOllamaComIA(QWEN_MODEL, prompt, "command");
 }
 
-async function responderComLlama(mensagem: string, usuarioContext?: { role?: string; especialidade?: string | null }) {
+async function responderComQwen(mensagem: string, usuarioContext?: UsuarioContext) {
     const persona = construirPersona(usuarioContext);
     const prompt = `
 ${persona}
@@ -81,11 +100,10 @@ Se a solicitação for ambígua, peça esclarecimentos.
 Mensagem:
 ${mensagem}
 `;
-
-    return await chamarOllamaComIA("llama3", prompt);
+    return await chamarOllamaComIA(QWEN_MODEL, prompt, "assistant");
 }
 
-async function executarAcao(parsed: any, userId: number) {
+async function executarAcao(parsed: ParsedAction, userId: number): Promise<ToolActionResult> {
     if (!validarTool(parsed)) {
         return {
             tipo: "erro",
@@ -113,7 +131,7 @@ async function executarAcao(parsed: any, userId: number) {
         if (parsed.data.pacienteId === 0) {
             return { tipo: "erro", message: "Paciente não encontrado. Por favor, cadastre o paciente primeiro ou verifique o nome." };
         }
-        
+
         if (!parsed.data.pacienteId) {
             return { tipo: "erro", message: "ID do paciente não informado" };
         }
@@ -121,59 +139,35 @@ async function executarAcao(parsed: any, userId: number) {
 
     try {
         return await action(parsed.data, userId);
-    } catch (error: any) {
+    } catch (error: unknown) {
         return {
             tipo: "erro",
-            message: error.message || "Erro ao executar ação",
+            message: error instanceof Error ? error.message : "Erro ao executar ação",
         };
     }
 }
 
-export async function processarIA(mensagem: string, userId: number, usuarioContext?: { role?: string; especialidade?: string | null }) {
-    let perfilUsuario: { role?: string; especialidade?: string | null } | undefined = usuarioContext;
-
-    try {
-        const perfilUsuarioBase = usuarioContext ?? await prisma.usuario.findUnique({
-            where: { id: userId },
-            select: { role: true } as any
-        }) as any;
-
-        perfilUsuario = perfilUsuarioBase
-            ? {
-                role: perfilUsuarioBase.role,
-                especialidade: usuarioContext?.especialidade ?? null
+export async function processarIA(mensagem: string, userId: number, usuarioContext?: UsuarioContext) {
+    // Buscar pacientes do profissional para dar contexto à IA
+    const pacientesRaw = await prisma.paciente.findMany({
+        where: { profissionalId: userId },
+        include: {
+            usuario: {
+                select: { nome: true }
             }
-            : undefined;
-    } catch (error) {
-        console.warn("Não foi possível obter contexto do usuário para a IA:", error);
-    }
+        }
+    });
 
-    let pacientes: any[] = [];
-
-    try {
-        const pacientesRaw = await prisma.paciente.findMany({
-            where: { profissionalId: userId } as any,
-            include: {
-                usuario: {
-                    select: { nome: true }
-                }
-            }
-        } as any) as any;
-
-        pacientes = pacientesRaw.map((p: any) => ({
-            id: p.id,
-            name: p.usuario?.nome || "Sem Nome"
-        }));
-    } catch (error) {
-        console.warn("Não foi possível carregar pacientes para o contexto da IA:", error);
-        pacientes = [];
-    }
+    const pacientes = pacientesRaw.map(p => ({
+        id: p.id,
+        name: p.usuario?.nome || "Sem Nome"
+    }));
 
     const dataAtual = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" });
 
-    const interpretacao = await interpretarComQwen(mensagem, pacientes, dataAtual, perfilUsuario);
+    const interpretacao = await interpretarComQwen(mensagem, pacientes, dataAtual, usuarioContext);
 
-    let parsed;
+    let parsed: IAActionsResponse;
 
     try {
         // Garantir que é string antes de limpar
@@ -184,10 +178,10 @@ export async function processarIA(mensagem: string, userId: number, usuarioConte
             .replace(/```/g, "")
             .trim();
 
-        parsed = JSON.parse(clean);
+        parsed = JSON.parse(clean) as IAActionsResponse;
     } catch (error) {
         console.error("Erro ao processar JSON da IA:", error);
-        const resposta = await responderComLlama(mensagem, perfilUsuario);
+        const resposta = await responderComQwen(mensagem, usuarioContext);
 
         return {
             tipo: "resposta",
@@ -196,15 +190,18 @@ export async function processarIA(mensagem: string, userId: number, usuarioConte
     }
 
     // Se não houver array de ações, tenta converter formato antigo para o novo
-    const actions = parsed.actions || (parsed.action ? [parsed] : []);
+    const actions: ParsedAction[] = parsed.actions || (parsed.action ? [{
+        action: parsed.action,
+        data: parsed.data || {}
+    }] : []);
 
     if (actions.length === 0 || (actions.length === 1 && actions[0].action === "responder")) {
-        const resposta = await responderComLlama(mensagem, perfilUsuario);
+        const resposta = await responderComQwen(mensagem, usuarioContext);
         return { tipo: "resposta", conteudo: resposta };
     }
 
-    const resultados = [];
-    let ultimoPacienteCriadoId = null;
+    const resultados: string[] = [];
+    let ultimoPacienteCriadoId: number | null = null;
 
     for (const item of actions) {
         // Se for criar sessão e o pacienteId for 0 (indicando que acabou de ser criado no mesmo comando)
@@ -213,12 +210,12 @@ export async function processarIA(mensagem: string, userId: number, usuarioConte
         }
 
         const resultado = await executarAcao(item, userId);
-        
+
         if (resultado.tipo !== "erro") {
-            resultados.push(resultado.message);
+            resultados.push(resultado.message || "Ação executada");
             // Salva o ID se um paciente foi criado para usar na próxima ação do loop
-            if (item.action === "criar_paciente" && resultado.data?.id) {
-                ultimoPacienteCriadoId = resultado.data.id;
+            if (item.action === "criar_paciente" && resultado.data && typeof resultado.data === "object" && "id" in resultado.data) {
+                ultimoPacienteCriadoId = (resultado.data as { id: number }).id;
             }
         } else {
             resultados.push(`Erro em ${item.action}: ${resultado.message}`);

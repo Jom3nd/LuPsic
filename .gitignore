@@ -10,3 +10,7 @@ postgres_data/
 # OS
 .DS_Store
 Thumbs.db
+
+# Agent-generated local artifacts
+.superpowers/
+docs/superpowers/

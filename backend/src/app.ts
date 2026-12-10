@@ -4,6 +4,8 @@ import helmet from 'helmet'
 import cookieParser from 'cookie-parser'
 
 import { loginLimiter } from './middleware/rateLimiter'
+import { tenantResolver } from './middleware/tenant.middleware'
+import { runWithTenant } from './lib/tenant-context'
 
 import usuarioRoutes from './usuario/usuario.routes'
 import * as usuarioController from './usuario/usuario.controller'
@@ -25,6 +27,19 @@ app.use(helmet.contentSecurityPolicy({
         styleSrc: ["'self'", "'unsafe-inline'"],
     },
 }));
+
+// Middleware global de tenant resolution
+// Deve ser o PRIMEIRO middleware após security headers
+app.use(tenantResolver);
+
+// Middleware para sincronizar tenantId com o contexto do Prisma
+app.use((req, res, next) => {
+    if (req.tenantId) {
+        runWithTenant(req.tenantId, next);
+        return;
+    }
+    next();
+});
 
 // CORS
 app.use(cors({

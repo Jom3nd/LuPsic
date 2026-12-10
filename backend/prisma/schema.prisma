@@ -33,6 +33,7 @@ model Usuario {
   senha    String
   especialidade String?
   role     Role     @default(PROFISSIONAL)
+  tenantId String   @default("default") // Identificador do tenant (clínica)
   criadoEm DateTime @default(now())
 
   pacientes      Paciente[]     @relation("ProfissionalPacientes")
@@ -41,6 +42,8 @@ model Usuario {
   respostas      IAResponse[]
   refreshTokens  RefreshToken[]
   agendamentos   Agendamento[]
+
+  @@index([tenantId])
 }
 
 model Agendamento {
@@ -49,6 +52,7 @@ model Agendamento {
   dataHoraFim    DateTime
   observacao     String?
   status         StatusAgendamento @default(PENDENTE)
+  tenantId       String            @default("default") // Identificador do tenant (clínica)
 
   usuarioId  Int
   pacienteId Int
@@ -63,8 +67,8 @@ model Agendamento {
   sessao   Sessao?
 
   // Índices para otimizar consultas na agenda
-  @@index([usuarioId, dataHoraInicio])
-  @@index([salaId, dataHoraInicio])
+  @@index([tenantId, usuarioId, dataHoraInicio])
+  @@index([tenantId, salaId, dataHoraInicio])
 }
 
 model Sala {
@@ -72,8 +76,11 @@ model Sala {
   nome         String        @unique
   numeroDaSala Int           @unique
   situacao     StatusSala    @default(ATIVA)
+  tenantId     String        @default("default") // Identificador do tenant (clínica)
   atualizadoEm DateTime      @updatedAt
   agendamentos Agendamento[]
+
+  @@index([tenantId])
 }
 
 model RefreshToken {
@@ -88,9 +95,10 @@ model RefreshToken {
 }
 
 model Paciente {
-  id    Int @id @default(autoincrement())
-  idade Int
+  id       Int      @id @default(autoincrement())
+  idade    Int
   // Removidos: nome, email e senha (agora herda do Usuario)
+  tenantId String @default("default") // Identificador do tenant (clínica)
 
   usuarioId Int?     @unique
   usuario   Usuario? @relation("PacienteUsuario", fields: [usuarioId], references: [id], onDelete: Cascade)
@@ -104,6 +112,8 @@ model Paciente {
   sessoes      Sessao[]
   respostas    IAResponse[]
   agendamentos Agendamento[]
+
+  @@index([tenantId])
 }
 
 model Sessao {
@@ -111,6 +121,7 @@ model Sessao {
   dataHoraInicio DateTime
   status         String   @default("REALIZADA")
   observacao     String? // Criptografar no código
+  tenantId       String  @default("default") // Identificador do tenant (clínica)
 
   agendamentoId Int?         @unique
   agendamento   Agendamento? @relation(fields: [agendamentoId], references: [id])
@@ -125,6 +136,8 @@ model Sessao {
   paciente Paciente @relation(fields: [pacienteId], references: [id], onDelete: Cascade)
 
   respostas IAResponse[]
+
+  @@index([tenantId])
 }
 
 model IAResponse {
@@ -134,6 +147,7 @@ model IAResponse {
   prompt   String
   resposta String
   criadoEm DateTime @default(now())
+  tenantId String   @default("default") // Identificador do tenant (clínica)
 
   usuarioId  Int
   pacienteId Int?
@@ -142,4 +156,6 @@ model IAResponse {
   usuario  Usuario   @relation(fields: [usuarioId], references: [id])
   paciente Paciente? @relation(fields: [pacienteId], references: [id], onDelete: Cascade)
   sessao   Sessao?   @relation(fields: [sessaoId], references: [id])
+
+  @@index([tenantId])
 }
