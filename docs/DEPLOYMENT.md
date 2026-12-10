@@ -190,9 +190,9 @@ Edite `docker-nginx/nginx.conf`:
 server {
     listen 80;
     server_name lupsic.com *.lupsic.com;
-    
+
     # Sua configuração aqui...
-    
+
     # Tenant mapping via subdomínio
     set $tenant_subdomain $host;
     if ($tenant_subdomain ~ "^(.+)\.lupsic\.com$") {
