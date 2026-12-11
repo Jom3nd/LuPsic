@@ -86,7 +86,7 @@ Mensagem: ${mensagem}
 
 async function interpretarComQwen(mensagem: string, pacientes: Array<{ id: number; name: string }>, dataAtual: string, usuarioContext?: UsuarioContext) {
     const prompt = gerarPromptInterpretacao(mensagem, pacientes, dataAtual, usuarioContext);
-    return await chamarOllamaComIA(QWEN_MODEL, prompt, "command");
+    return await chamarOllamaComIA("qwen3:4b", prompt, "command");
 }
 
 async function responderComQwen(mensagem: string, usuarioContext?: UsuarioContext) {
@@ -100,7 +100,7 @@ Se a solicitação for ambígua, peça esclarecimentos.
 Mensagem:
 ${mensagem}
 `;
-    return await chamarOllamaComIA(QWEN_MODEL, prompt, "assistant");
+    return await chamarOllamaComIA("qwen3:4b", prompt, "assistant");
 }
 
 async function executarAcao(parsed: ParsedAction, userId: number): Promise<ToolActionResult> {
