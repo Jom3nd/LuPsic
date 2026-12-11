@@ -7,8 +7,11 @@ export type OllamaPromptMode = "command" | "assistant";
 /** Resultado parseado da IA com ações válidas */
 interface IAActionsParsed {
     actions?: IAAction[];
+    acoes?: IAAction[];
     action?: string;
     data?: Record<string, unknown>;
+    tipo?: "resposta" | "acao" | "erro" | "confirmacao";
+    conteudo?: string;
 }
 
 interface IAAction {
@@ -16,7 +19,16 @@ interface IAAction {
     data: Record<string, unknown>;
 }
 
-const ACTIONS_PERMITIDAS = ["criar_paciente", "criar_sessao", "responder"] as const;
+const ACTIONS_PERMITIDAS = [
+    "criar_paciente",
+    "criar_sessao",
+    "buscar_paciente",
+    "listar_pacientes",
+    "agenda_diaria",
+    "agenda_semanal",
+    "verificar_disponibilidade",
+    "responder"
+] as const;
 
 export async function chamarOllamaComIA(
     model: string,
@@ -51,7 +63,7 @@ export async function chamarOllamaComIA(
 	3. Conversa natural:
 	{"actions": [{"action":"responder","data":{}}]}
 
-	Ações permitidas: criar_paciente, criar_sessao, responder.
+	Ações permitidas: criar_paciente, criar_sessao, buscar_paciente, listar_pacientes, agenda_diaria, agenda_semanal, verificar_disponibilidade, responder.
 
 	REGRAS IMPORTANTES:
 	1. Para criar_sessao, se o paciente for novo no mesmo comando, use pacienteId: 0.
@@ -168,7 +180,7 @@ Retorne SOMENTE JSON válido no formato de lista:
 
 {
     "actions": [
-        { "action": "criar_paciente|criar_sessao|responder", "data": {} }
+        { "action": "criar_paciente|criar_sessao|buscar_paciente|listar_pacientes|agenda_diaria|agenda_semanal|verificar_disponibilidade|responder", "data": {} }
     ]
 }
 
@@ -196,6 +208,25 @@ function tentarParse(texto: string): IAActionsParsed | null {
     try {
         const jsonLimpo = limparJSON(texto);
         const parsed = JSON.parse(jsonLimpo) as IAActionsParsed;
+
+        if (parsed.tipo) {
+            const tiposPermitidos = ["resposta", "acao", "erro", "confirmacao"];
+            if (!tiposPermitidos.includes(parsed.tipo)) return null;
+
+            const acoes = parsed.acoes ?? parsed.actions;
+            if (parsed.tipo === "acao" && (!acoes || acoes.length === 0)) return null;
+            if (parsed.tipo !== "acao" && !parsed.conteudo) return null;
+
+            if (acoes) {
+                for (const item of acoes) {
+                    if (!item.action || !(ACTIONS_PERMITIDAS as readonly string[]).includes(item.action)) {
+                        return null;
+                    }
+                }
+            }
+
+            return parsed;
+        }
 
         // Suporta tanto o novo formato "actions" quanto o antigo "action"
         const actions = parsed.actions || (parsed.action ? [parsed as unknown as IAAction] : null);

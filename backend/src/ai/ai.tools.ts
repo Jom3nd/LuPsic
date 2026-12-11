@@ -1,25 +1,67 @@
-import prisma from "../lib/prisma";
+import { validarDataNatural } from "./utils";
+import { buscarPacientePorNome, listarPacientes } from "./skills/paciente";
+import { obterAgendaDiaria, obterAgendaSemanal, verificarConflito } from "./skills/agenda";
+import { detectarIntencaoConversacional } from "./skills/conversacional";
+import { criarPaciente as criarPacienteService } from "../paciente/paciente.service";
+import { criarSessao as criarSessaoSkill } from "./skills/sessao";
 
+// Lista de tools disponíveis (para documentação)
 export const tools = [
     {
-    name: "criar_paciente",
-    description: "Cria um paciente no sistema",
-    parameters: {
-        nome: "string",
-        idade: "number",
+        name: "criar_paciente",
+        description: "Cria um paciente no sistema",
+        parameters: {
+            nome: "string",
+            idade: "number"
+        }
     },
-},
     {
-    name: "criar_sessao",
-    description: "Agenda uma sessão",
-    parameters: {
-        pacienteId: "number",
-        dataTexto: "string"
+        name: "criar_sessao",
+        description: "Agenda uma sessão para um paciente",
+        parameters: {
+            pacienteId: "number",
+            dataTexto: "string"
+        }
+    },
+    {
+        name: "buscar_paciente",
+        description: "Busca paciente por nome",
+        parameters: {
+            nome: "string"
+        }
+    },
+    {
+        name: "listar_pacientes",
+        description: "Lista todos os pacientes do profissional",
+        parameters: {}
+    },
+    {
+        name: "agenda_diaria",
+        description: "Obtém agenda do dia",
+        parameters: {
+            data: "string (opcional, formato YYYY-MM-DD)"
+        }
+    },
+    {
+        name: "agenda_semanal",
+        description: "Obtém agenda semanal",
+        parameters: {}
+    },
+    {
+        name: "verificar_disponibilidade",
+        description: "Verifica horário disponível",
+        parameters: {
+            dataTexto: "string"
+        }
+    },
+    {
+        name: "responder",
+        description: "Responde a pergunta do usuário",
+        parameters: {
+            mensagem: "string"
+        }
     }
-}
 ];
-
-import { criarPaciente as criarPacienteService } from "../paciente/paciente.service";
 
 /** Dados necessários para criar paciente via IA */
 interface CriarPacienteData {
@@ -35,15 +77,17 @@ interface CriarSessaoData {
 
 /** Resultado padronizado de execução de tool */
 export interface ToolActionResult {
-    tipo: "acao" | "erro";
+    tipo: "acao" | "erro" | "resposta";
     message?: string;
     data?: Record<string, unknown>;
+    suggestions?: string[];
 }
 
 /** Ação parseada da IA */
 export interface ParsedAction {
     action: string;
     data: Record<string, unknown>;
+    requires_confirmation?: boolean;
 }
 
 /** Type guard para CriarPacienteData */
@@ -59,136 +103,229 @@ function isCriarSessaoData(data: Record<string, unknown>): data is CriarSessaoDa
 // Funções reais (execução)
 export async function criarPaciente(data: Record<string, unknown>, userId: number): Promise<ToolActionResult> {
     if (!isCriarPacienteData(data)) {
-        throw new Error("Dados inválidos para paciente");
+        return {
+            tipo: "erro",
+            message: "Dados inválidos para paciente"
+        };
     }
 
-    const email = `${String(data.nome).toLowerCase().replace(/\s+/g, "")}.${Date.now()}@mindful.com`;
-    const paciente = await criarPacienteService({
-        nome: String(data.nome),
-        idade: Number(data.idade),
-        email,
-    }, userId);
+    try {
+        const nome = String(data.nome).trim();
+        const emailBase = nome.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 40) || "paciente";
+        const email = `${emailBase}.${Date.now()}@mindful.com`;
+        const paciente = await criarPacienteService({
+            nome,
+            idade: Number(data.idade),
+            email
+        }, userId);
 
-    return {
-        tipo: "acao",
-        message: "Paciente criado com sucesso",
-        data: paciente as unknown as Record<string, unknown>,
-    };
+        return {
+            tipo: "acao",
+            message: "Paciente criado com sucesso",
+            data: paciente as unknown as Record<string, unknown>
+        };
+    } catch (error: unknown) {
+        return {
+            tipo: "erro",
+            message: `Erro ao criar paciente: ${error instanceof Error ? error.message : "erro desconhecido"}`
+        };
+    }
 }
 
 export async function criarSessao(data: Record<string, unknown>, userId: number): Promise<ToolActionResult> {
     if (!isCriarSessaoData(data)) {
-        throw new Error("Dados inválidos para sessão");
+        return {
+            tipo: "erro",
+            message: "Dados inválidos para sessão"
+        };
     }
 
-    const paciente = await prisma.paciente.findFirst({
-        where: {
-            id: Number(data.pacienteId),
-            profissionalId: userId
-        },
-        include: {
-            usuario: true
-        }
-    });
+    try {
+        const resultado = await criarSessaoSkill(
+            Number(data.pacienteId),
+            data.dataTexto,
+            userId
+        );
 
-    if (!paciente) {
-        throw new Error("Paciente não encontrado");
+        if (!resultado.sucesso) {
+            return {
+                tipo: "erro",
+                message: resultado.mensagem
+            };
+        }
+
+        return {
+            tipo: "acao",
+            message: resultado.mensagem,
+            data: resultado.sessao as unknown as Record<string, unknown>
+        };
+    } catch (error: unknown) {
+        return {
+            tipo: "erro",
+            message: `Erro ao criar sessão: ${error instanceof Error ? error.message : "erro desconhecido"}`
+        };
+    }
+}
+
+// Tool: Buscar paciente
+export async function buscar_paciente(data: Record<string, unknown>, userId: number): Promise<ToolActionResult> {
+    if (!data.nome || typeof data.nome !== "string") {
+        return {
+            tipo: "erro",
+            message: "Nome do paciente é obrigatório"
+        };
     }
 
-    const dataConvertida = converterDataNatural(data.dataTexto);
+    const resultado = await buscarPacientePorNome(data.nome, userId);
 
-    const sessao = await prisma.sessao.create({
-        data: {
-            dataHoraInicio: dataConvertida,
+    if (resultado.encontrado) {
+        return {
+            tipo: "acao",
+            message: `Paciente encontrado: ${resultado.paciente?.usuario?.nome || "Sem nome"}`,
+            data: resultado.paciente
+        };
+    }
 
-            paciente: {
-                connect: { id: Number(data.pacienteId) }
-            },
-
-            usuario: {
-                connect: { id: userId }
-            }
-        }
-    });
+    if (resultado.similares && resultado.similares.length > 0) {
+        return {
+            tipo: "resposta",
+            message: `Não encontrei exatamente "${data.nome}". Encontrei nomes similares: ${resultado.similares.map(p => p.usuario?.nome).join(', ')}`,
+            suggestions: ["Precisa selecionar um paciente específico?", "Quer buscar outro nome?"]
+        };
+    }
 
     return {
-        tipo: "acao",
-        message: `Sessão agendada para ${paciente.usuario?.nome || "Paciente"} em ${dataConvertida.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}`,
-        data: sessao as unknown as Record<string, unknown>
+        tipo: "resposta",
+        message: `Não encontrei pacientes com nome contendo "${data.nome}"`
     };
 }
 
-function converterDataNatural(texto: string): Date {
-    const data = new Date();
-    let textoLower = texto.toLowerCase();
+// Tool: Listar pacientes
+export async function listar_pacientes(data: Record<string, unknown>, userId: number): Promise<ToolActionResult> {
+    const pacientes = await listarPacientes(userId);
 
-    // 1. Tenta encontrar datas no formato YYYY-MM-DD
-    const yyyymmddMatch = textoLower.match(/(\d{4})[/-](\d{1,2})[/-](\d{1,2})/);
-    if (yyyymmddMatch) {
-        const ano = Number(yyyymmddMatch[1]);
-        const mes = Number(yyyymmddMatch[2]) - 1; // 0-indexed no JS
-        const dia = Number(yyyymmddMatch[3]);
-        data.setFullYear(ano, mes, dia);
-        // Remove a data encontrada do texto para não interferir no parsing da hora
-        textoLower = textoLower.replace(yyyymmddMatch[0], "");
-    } else {
-        // 2. Tenta encontrar datas no formato DD/MM/YYYY ou DD/MM/YY
-        const ddmmyyyyMatch = textoLower.match(/(\d{1,2})[/-](\d{1,2})[/-](\d{4}|\d{2})/);
-        if (ddmmyyyyMatch) {
-            const dia = Number(ddmmyyyyMatch[1]);
-            const mes = Number(ddmmyyyyMatch[2]) - 1; // 0-indexed no JS
-            let ano = Number(ddmmyyyyMatch[3]);
-            if (ano < 100) {
-                // assume século 21 para anos de 2 dígitos
-                ano += 2000;
-            }
-            data.setFullYear(ano, mes, dia);
-            textoLower = textoLower.replace(ddmmyyyyMatch[0], "");
-        } else {
-            // 3. Tenta encontrar datas no formato DD/MM (sem o ano, assume ano atual)
-            const ddmmMatch = textoLower.match(/(\d{1,2})[/-](\d{1,2})/);
-            if (ddmmMatch) {
-                const dia = Number(ddmmMatch[1]);
-                const mes = Number(ddmmMatch[2]) - 1; // 0-indexed no JS
-                data.setMonth(mes, dia);
-                textoLower = textoLower.replace(ddmmMatch[0], "");
-            } else {
-                // 4. Lógica para dias relativos
-                if (textoLower.includes("amanhã") || textoLower.includes("amanha")) {
-                    data.setDate(data.getDate() + 1);
-                } else if (textoLower.includes("depois de amanhã") || textoLower.includes("depois de amanha")) {
-                    data.setDate(data.getDate() + 2);
-                } else if (textoLower.includes("hoje")) {
-                    // mantém hoje
-                }
-            }
+    return {
+        tipo: "acao",
+        message: `Encontrei ${pacientes.length} pacientes`,
+        data: { pacientes }
+    };
+}
+
+// Tool: Agenda diária
+export async function agenda_diaria(data: Record<string, unknown>, userId: number): Promise<ToolActionResult> {
+    let dataConsulta: Date | undefined;
+
+    if (data.data) {
+        const dataInformada = new Date(data.data as string);
+        if (!Number.isNaN(dataInformada.getTime())) {
+            dataConsulta = dataInformada;
         }
     }
 
-    // Lógica para horas (ex: 12:00, 12h, as 12, 12:30)
-    const horaMatch = textoLower.match(/(\d{1,2})(?:[:h](\d{2}))?/);
+    const sessoes = await obterAgendaDiaria(userId, dataConsulta);
 
-    if (horaMatch) {
-        const hora = Number(horaMatch[1]);
-        const minuto = Number(horaMatch[2] || 0);
-
-        data.setHours(hora, minuto, 0, 0);
-    } else {
-        data.setHours(9, 0, 0, 0); // Default 9h
-    }
-
-    return data;
+    return {
+        tipo: "acao",
+        message: sessoes.length > 0
+            ? `Encontrei ${sessoes.length} sessão(ões) no dia`
+            : "Nenhuma sessão agendada para este dia",
+        data: { sessoes }
+    };
 }
 
+// Tool: Agenda semanal
+export async function agenda_semanal(data: Record<string, unknown>, userId: number): Promise<ToolActionResult> {
+    const sessoes = await obterAgendaSemanal(userId);
+
+    return {
+        tipo: "acao",
+        message: sessoes.length > 0
+            ? `Encontrei ${sessoes.length} sessão(ões) na semana`
+            : "Agenda semanal vazia",
+        data: { sessoes }
+    };
+}
+
+// Tool: Verificar disponibilidade
+export async function verificar_disponibilidade(data: Record<string, unknown>, userId: number): Promise<ToolActionResult> {
+    if (!data.dataTexto || typeof data.dataTexto !== "string") {
+        return {
+            tipo: "erro",
+            message: "Data/hora é obrigatório"
+        };
+    }
+
+    let datahora: Date;
+    try {
+        datahora = validarDataNatural(data.dataTexto);
+    } catch {
+        return {
+            tipo: "erro",
+            message: "Formato de data/hora inválido"
+        };
+    }
+
+    const conflito = await verificarConflito(userId, datahora);
+
+    return {
+        tipo: "acao",
+        message: conflito.temConflito
+            ? `Horário não disponível. Conflito com: paciente(s)`
+            : "Horário disponível!",
+        data: { disponivel: !conflito.temConflito }
+    };
+}
+
+// Tool: Responder (conversacional)
+export async function responder(data: Record<string, unknown>, userId: number): Promise<ToolActionResult> {
+    if (!data.mensagem || typeof data.mensagem !== "string") {
+        return {
+            tipo: "erro",
+            message: "Mensagem é obrigatória"
+        };
+    }
+
+    const intencao = detectarIntencaoConversacional(data.mensagem);
+
+    if (intencao.intencao) {
+        return {
+            tipo: "resposta",
+            message: intencao.resposta || "Como posso ajudar?",
+            suggestions: intencao.tipo === "cumprimento"
+                ? ["Qual é a sua necessidade hoje?", "Precisa de ajuda com alguma funcionalidade?"]
+                : ["Precisa de mais alguma coisa?", "Quer que eu ajude com algo específico?"]
+        };
+    }
+
+    return {
+        tipo: "resposta",
+        message: "Estou aqui para ajudar! Posso ajudar com agendamentos, pacientes, ou outras tarefas."
+    };
+}
 
 /** Tipo da função de execução de tool */
 type ToolExecutor = (data: Record<string, unknown>, userId: number) => Promise<ToolActionResult>;
 
-// Mapeamento das tools
+// Mapeamento das tools (com underscore para compatibilidade)
 export const toolMap: Record<string, ToolExecutor> = {
     criar_paciente: criarPaciente,
     criar_sessao: criarSessao,
+    buscar_paciente,
+    listar_pacientes,
+    agenda_diaria,
+    agenda_semanal,
+    verificar_disponibilidade,
+    responder,
 };
+
+// Função compatível com a antiga interface
+export async function criarPacienteIA(data: Record<string, unknown>, userId: number): Promise<ToolActionResult> {
+    return criarPaciente(data, userId);
+}
+
+export async function criarSessaoIA(data: Record<string, unknown>, userId: number): Promise<ToolActionResult> {
+    return criarSessao(data, userId);
+}
 
 // Validação
 export function validarTool(parsed: ParsedAction): boolean {

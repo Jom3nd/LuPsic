@@ -52,7 +52,7 @@ describe("processarIA", () => {
 
     expect(promptUsado).toContain("Ana");
     expect(promptUsado).toContain("Pedro");
-    expect(promptUsado).toContain("Lista de pacientes cadastrados:");
+    expect(promptUsado).toContain("Pacientes disponíveis:");
   });
 
   it("retorna tipo resposta quando IA falha em gerar JSON", async () => {

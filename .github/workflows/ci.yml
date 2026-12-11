@@ -2,13 +2,27 @@ name: CI Pipeline
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, joao ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, joao ]
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: lupsic_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lupsic_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     defaults:
       run:
         working-directory: ./backend
@@ -21,5 +35,13 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node-version }}
-      - run: npm install
-      - run: npm test
+      - run: npm ci --legacy-peer-deps
+      - run: npm run build
+      - run: npx prisma migrate deploy
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/lupsic_test
+      - run: npm test -- --runInBand
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/lupsic_test
+          JWT_SECRET: test-jwt-secret
+          NODE_ENV: test
