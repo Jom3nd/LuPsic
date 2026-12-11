@@ -35,13 +35,15 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+      frontend:
+        condition: service_healthy
     volumes:
       - ./docker-nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - nginx_static_cache:/usr/share/nginx/html:ro
     networks:
       - app-network
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/health"]
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1/health"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -57,14 +59,9 @@ services:
     env_file:
       - ./backend/.env
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@db:5432/${POSTGRES_DB:-psicologo_db}
-      JWT_SECRET: ${JWT_SECRET}
       OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
       NODE_ENV: ${NODE_ENV:-production}
       PORT: 3000
-    depends_on:
-      db:
-        condition: service_healthy
     extra_hosts:
       - "host.docker.internal:host-gateway"
     networks:
@@ -86,6 +83,11 @@ services:
     restart: always
     volumes:
       - nginx_static_cache:/usr/share/nginx/html
+    healthcheck:
+      test: ["CMD-SHELL", "wget --quiet --tries=1 --spider http://127.0.0.1/"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
     networks:
       - app-network
 
