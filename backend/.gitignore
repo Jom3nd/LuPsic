@@ -6,6 +6,7 @@ dist
 /src/generated/prisma
 /prisma/update-master-password.ts
 /src/scripts/
+/scripts/
 /src/tests/quality/
 /src/tests/test-utils.ts
-
+scripts/create-amster-user.ts

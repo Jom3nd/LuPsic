@@ -6,7 +6,9 @@ Dockerfile
 .git
 .gitignore
 npm-debug.log
+scripts/
 src/prisma/update-master-password.ts
 src/scripts/
 src/tests/quality/
 src/tests/test-utils.ts
+scripts/create-amster-user.ts

@@ -13,13 +13,16 @@ WORKDIR /app
 # Copiar apenas package.json para instalar dependências primeiro (cache eficiente)
 COPY package*.json ./
 
-# Instalar TODAS as dependências (incluindo dev) para compilar bcrypt via node-gyp
-RUN npm install
+# Instalar TODAS as dependências (incluindo dev) para compilar bcrypt via node-gyp.
+# --legacy-peer-deps mantém o build compatível com ts-jest 29, que declara
+# Jest 29 como peer, enquanto o projeto usa Jest 30.
+RUN npm ci --legacy-peer-deps
 
 COPY prisma ./prisma/
+COPY prisma.config.ts ./
 
 # Gerar o cliente Prisma
-RUN npx prisma generate
+RUN DATABASE_URL="postgresql://build:build@localhost:5432/build" npx prisma generate
 
 # Copiar fonte e construir o TypeScript
 COPY . .
@@ -42,6 +45,7 @@ ENV PORT=3000
 COPY --from=build-stage /app/node_modules ./node_modules
 COPY --from=build-stage /app/dist ./dist
 COPY --from=build-stage /app/prisma ./prisma
+COPY --from=build-stage /app/prisma.config.ts ./prisma.config.ts
 
 # Não rodar npm install novamente - node_modules já está pronto com bcrypt compilado
 
@@ -49,4 +53,4 @@ COPY --from=build-stage /app/prisma ./prisma
 EXPOSE 3000
 
 # Executar migrações e iniciar o servidor
-CMD ["sh", "-c", "npx prisma migrate deploy && npm start"]
+CMD ["sh", "-c", "./node_modules/.bin/prisma migrate deploy && node dist/src/server.js"]

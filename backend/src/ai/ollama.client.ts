@@ -106,7 +106,7 @@ export async function chamarOllamaComIA(
 
             return JSON.stringify({
                 action: "erro",
-                message: "Resposta inválida da IA"
+                message: "Não foi possível acessar o Ollama"
             });
         }
     }
@@ -135,7 +135,10 @@ async function gerar(model: string, prompt: string): Promise<string> {
             stream: false,
             options: {
                 temperature: 0,
-                num_predict: 120
+                // qwen3:4b separa raciocínio e resposta final. O limite anterior
+                // de 120 tokens esgotava o orçamento no raciocínio e retornava
+                // uma resposta vazia, fazendo o validator falhar após o retry.
+                num_predict: 2048
             }
         }
     );

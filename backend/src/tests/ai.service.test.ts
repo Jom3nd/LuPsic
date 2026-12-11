@@ -63,4 +63,18 @@ describe("processarIA", () => {
     // Quando o parsing falha, ele tenta responder como assistente
     expect(resultado).toHaveProperty("tipo", "resposta");
   });
+
+  it("retorna erro claro quando o Ollama não consegue responder", async () => {
+    (chamarOllamaComIA as jest.Mock).mockResolvedValue(JSON.stringify({
+      action: "erro",
+      message: "Não foi possível acessar o Ollama"
+    }));
+
+    const resultado = await processarIA("teste", 42);
+
+    expect(resultado).toEqual({
+      tipo: "erro",
+      conteudo: "Não foi possível acessar o Ollama"
+    });
+  });
 });

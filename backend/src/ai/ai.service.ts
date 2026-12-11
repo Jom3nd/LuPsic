@@ -20,6 +20,7 @@ interface IAActionsResponse {
     actions?: Array<{ action: string; data: Record<string, unknown> }>;
     action?: string;
     data?: Record<string, unknown>;
+    message?: string;
 }
 
 interface UsuarioContext {
@@ -186,6 +187,13 @@ export async function processarIA(mensagem: string, userId: number, usuarioConte
         return {
             tipo: "resposta",
             conteudo: resposta,
+        };
+    }
+
+    if (parsed.action === "erro") {
+        return {
+            tipo: "erro",
+            conteudo: parsed.message || "Erro ao acessar a IA",
         };
     }
 

@@ -51,16 +51,16 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-      target: production  # Usa multi-stage build
+      target: production-stage  # Usa multi-stage build
     container_name: psicologo-backend
     restart: always
     env_file:
       - ./backend/.env
     environment:
-      DATABASE_URL: ${DATABASE_URL}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-user}:${POSTGRES_PASSWORD:-password}@db:5432/${POSTGRES_DB:-psicologo_db}
       JWT_SECRET: ${JWT_SECRET}
       OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
-      NODE_ENV: production
+      NODE_ENV: ${NODE_ENV:-production}
       PORT: 3000
     depends_on:
       db:
@@ -70,7 +70,7 @@ services:
     networks:
       - app-network
     healthcheck:
-      test: ["CMD-SHELL", "wget --no-vertex --quiet --tries=1 --spider http://localhost:${PORT:-3000}/health || exit 1"]
+      test: ["CMD-SHELL", "node -e \"require('net').connect(3000,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))\""]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -81,7 +81,7 @@ services:
       context: ./frontend/mindful-assistant
       dockerfile: Dockerfile
       args:
-        - REACT_APP_API_URL=/api
+        VITE_API_BASE_URL: /api
     container_name: psicologo-frontend
     restart: always
     volumes:
