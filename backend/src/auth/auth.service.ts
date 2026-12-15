@@ -22,6 +22,13 @@ function validatePasswordStrength(password: string): void {
     }
 }
 
+async function emailExists(email: string): Promise<boolean> {
+    return Boolean(await prisma.usuario.findFirst({
+        where: { email: { equals: email, mode: 'insensitive' } },
+        select: { id: true }
+    }));
+}
+
 function getJwtSecret(): string {
     const secret = process.env.JWT_SECRET;
     if (!secret) {
@@ -64,8 +71,7 @@ async function salvarRefreshToken(token: string, usuarioId: number): Promise<voi
 export async function registrarProfissional(nome: string, email: string, senha: string, especialidade?: string) {
     const cleanEmail = email.toLowerCase().trim();
 
-    const exists = await prisma.usuario.findUnique({ where: { email: cleanEmail } });
-    if (exists) {
+    if (await emailExists(cleanEmail)) {
         throw new Error("Email ja cadastrado");
     }
 
@@ -96,8 +102,7 @@ export async function registrarProfissional(nome: string, email: string, senha: 
 export async function registrarFuncionario(nome: string, email: string, senha: string) {
     const cleanEmail = email.toLowerCase().trim();
 
-    const exists = await prisma.usuario.findUnique({ where: { email: cleanEmail } });
-    if (exists) {
+    if (await emailExists(cleanEmail)) {
         throw new Error("Email ja cadastrado");
     }
 
@@ -126,8 +131,7 @@ export async function registrarFuncionario(nome: string, email: string, senha: s
 export async function registrarPaciente(nome: string, idade: number, email: string, senha: string) {
     const cleanEmail = email.toLowerCase().trim();
 
-    const exists = await prisma.usuario.findUnique({ where: { email: cleanEmail } });
-    if (exists) {
+    if (await emailExists(cleanEmail)) {
         throw new Error("Email ja cadastrado");
     }
 
@@ -166,7 +170,7 @@ export async function registrarPaciente(nome: string, idade: number, email: stri
 }
 
 export async function login(email: string, senha: string, expectedRole?: Role) {
-    const cleanEmail = email.trim();
+    const cleanEmail = email.trim().toLowerCase();
     const usuario = await prisma.usuario.findFirst({
         where : {
             email: {
@@ -197,6 +201,10 @@ export async function login(email: string, senha: string, expectedRole?: Role) {
         throw new Error('Email ou senha incorretos');
     }
 
+    if (usuario.role === Role.PACIENTE) {
+        throw new Error('Email ou senha incorretos');
+    }
+
     const tokenPayload: TokenPayload = {
         id: usuario.id,
         email: usuario.email,
@@ -220,7 +228,7 @@ export async function login(email: string, senha: string, expectedRole?: Role) {
 }
 
 export async function loginPaciente(email: string, senha: string) {
-    const cleanEmail = email.trim();
+    const cleanEmail = email.trim().toLowerCase();
     const usuarioPaciente = await prisma.usuario.findFirst({
         where : {
             email: {
@@ -239,6 +247,11 @@ export async function loginPaciente(email: string, senha: string) {
         throw new Error('Email ou senha incorretos');
     }
 
+    const senhaValida = await bcrypt.compare(senha, usuarioPaciente.senha);
+    if (!senhaValida) {
+        throw new Error('Email ou senha incorretos');
+    }
+
     let pacienteClinicoId = usuarioPaciente.pacientePerfil?.id || (usuarioPaciente.pacientes && usuarioPaciente.pacientes[0]?.id);
 
     if (!pacienteClinicoId) {
@@ -249,12 +262,6 @@ export async function loginPaciente(email: string, senha: string) {
             }
         });
         pacienteClinicoId = novoPaciente.id;
-    }
-
-    const senhaValida = await bcrypt.compare(senha, usuarioPaciente.senha);
-
-    if(!senhaValida){
-        throw new Error('Email ou senha incorretos');
     }
 
     const tokenPayload: TokenPayload = {

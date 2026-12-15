@@ -15,6 +15,7 @@ import pacienteRoutes from './paciente/paciente.routes'
 import authRoutes from './auth/auth.routes';
 import agendamentoRoutes from './agendamento/agendamento.routes';
 import salaRoutes from './sala/sala.routes';
+import googleSheetsRoutes from './integracoes/google-sheets.routes';
 
 const app = express()
 
@@ -70,7 +71,7 @@ app.use(cors({
     credentials: true,
     optionsSuccessStatus: 200,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Tenant-ID'],
 }))
 
 // Parsing de requisições
@@ -79,6 +80,7 @@ app.use(cookieParser())
 
 // Rate limiting para autenticação
 app.post('/auth/login', loginLimiter)
+app.post('/auth/login/paciente', loginLimiter)
 app.post('/auth/registrarUsuario', loginLimiter)
 
 // Rotas
@@ -91,5 +93,6 @@ app.use('/paciente', pacienteRoutes)
 app.use('/auth', authRoutes)
 app.use('/agendamentos', agendamentoRoutes)
 app.use('/salas', salaRoutes)
+app.use('/integracoes/google-sheets', googleSheetsRoutes)
 
 export default app

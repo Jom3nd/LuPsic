@@ -28,9 +28,9 @@ const registerPacienteSchema = Joi.object({
 });
 
 const loginSchema = Joi.object({
-    email: Joi.string().email().required(),
+    email: Joi.string().trim().lowercase().email().required(),
     senha: Joi.string().required(),
-    role: Joi.string().optional()
+    role: Joi.string().valid('MASTER', 'PROFISSIONAL', 'FUNCIONARIO', 'PACIENTE').optional()
 });
 
 function getCookieOptions(type: "access" | "refresh") {
@@ -41,6 +41,7 @@ function getCookieOptions(type: "access" | "refresh") {
             httpOnly: true,
             secure: isProduction,
             sameSite: 'lax' as const,
+            path: '/',
             maxAge: 15 * 60 * 1000 // 15 minutos
         };
     }
@@ -49,8 +50,31 @@ function getCookieOptions(type: "access" | "refresh") {
         httpOnly: true,
         secure: isProduction,
         sameSite: 'lax' as const,
+        path: '/',
         maxAge: 7 * 24 * 60 * 60 * 1000 // 7 dias
     };
+}
+
+function clearAuthCookies(req: Request, res: Response) {
+    const pathname = req.originalUrl.split('?')[0];
+    const legacyPath = pathname.slice(0, pathname.lastIndexOf('/')) || '/';
+    for (const path of new Set(['/', legacyPath])) {
+        res.clearCookie('accessToken', { path });
+        res.clearCookie('refreshToken', { path });
+    }
+}
+
+function handleLoginError(error: unknown, res: Response, context: string) {
+    const message = getErrorMessage(error);
+    if (message === 'Email ou senha incorretos') {
+        return res.status(400).json({ error: message });
+    }
+    if (message === 'Acesso não autorizado para esta função') {
+        return res.status(403).json({ error: message });
+    }
+
+    console.error(context, error);
+    return res.status(503).json({ error: 'Serviço de autenticação indisponível. Tente novamente.' });
 }
 
 export async function registrarProfissional(req: Request, res: Response) {
@@ -123,6 +147,7 @@ export async function login(req: Request, res: Response) {
         const data = await authService.login(value.email, value.senha, value.role);
 
         // Definir cookies httpOnly
+        clearAuthCookies(req, res);
         res.cookie('accessToken', data.accessToken, getCookieOptions("access"));
         res.cookie('refreshToken', data.refreshToken, getCookieOptions("refresh"));
 
@@ -132,10 +157,7 @@ export async function login(req: Request, res: Response) {
         });
 
     } catch (error: unknown) {
-        console.error("Erro no login:", error);
-        return res.status(400).json({
-            error: getErrorMessage(error) || "Email ou senha incorretos"
-        });
+        return handleLoginError(error, res, 'Erro no login:');
     }
 }
 
@@ -152,6 +174,7 @@ export async function loginPaciente(req: Request, res: Response) {
 
         const data = await authService.loginPaciente(value.email, value.senha);
 
+        clearAuthCookies(req, res);
         res.cookie('accessToken', data.accessToken, getCookieOptions("access"));
         res.cookie('refreshToken', data.refreshToken, getCookieOptions("refresh"));
 
@@ -161,10 +184,7 @@ export async function loginPaciente(req: Request, res: Response) {
         });
 
     } catch (error: unknown) {
-        console.error("Erro no login de paciente:", error);
-        return res.status(400).json({
-            error: getErrorMessage(error) || "Email ou senha incorretos"
-        });
+        return handleLoginError(error, res, 'Erro no login de paciente:');
     }
 }
 
@@ -234,16 +254,14 @@ export async function logout(req: Request, res: Response) {
         }
 
         // Limpar cookies
-        res.clearCookie('accessToken');
-        res.clearCookie('refreshToken');
+        clearAuthCookies(req, res);
 
         return res.json({
             message: 'Logout realizado com sucesso'
         });
 
     } catch {
-        res.clearCookie('accessToken');
-        res.clearCookie('refreshToken');
+        clearAuthCookies(req, res);
         
         return res.json({
             message: 'Logout realizado com sucesso'
