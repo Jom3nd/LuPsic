@@ -7,4 +7,5 @@ module.exports = {
   setupFiles: ['<rootDir>/src/tests/setup.ts'],
   testMatch: ['**/*.test.ts'],
   testPathIgnorePatterns: ['<rootDir>/src/tests/quality/'],
+  maxWorkers: 2,
 };

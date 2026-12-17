@@ -16,6 +16,7 @@ import authRoutes from './auth/auth.routes';
 import agendamentoRoutes from './agendamento/agendamento.routes';
 import salaRoutes from './sala/sala.routes';
 import googleSheetsRoutes from './integracoes/google-sheets.routes';
+import planilhasRoutes from './planilhas/planilhas.routes';
 
 const app = express()
 
@@ -75,8 +76,9 @@ app.use(cors({
 }))
 
 // Parsing de requisições
-app.use(express.json())
 app.use(cookieParser())
+app.use('/planilhas', planilhasRoutes)
+app.use(express.json())
 
 // Rate limiting para autenticação
 app.post('/auth/login', loginLimiter)

@@ -31,8 +31,8 @@ RUN npm run build
 # ---------- ESTÁGIO 2: Production ----------
 FROM node:20-alpine AS production-stage
 
-# Instalar apenas o necessário para executar
-RUN apk add --no-cache libc6-compat
+# Instalar apenas o necessário para executar (Python lê CSV/XLSX)
+RUN apk add --no-cache libc6-compat python3 py3-pandas py3-openpyxl
 
 WORKDIR /app
 
@@ -46,6 +46,7 @@ COPY --from=build-stage /app/node_modules ./node_modules
 COPY --from=build-stage /app/dist ./dist
 COPY --from=build-stage /app/prisma ./prisma
 COPY --from=build-stage /app/prisma.config.ts ./prisma.config.ts
+COPY --from=build-stage /app/scripts ./scripts
 
 # Não rodar npm install novamente - node_modules já está pronto com bcrypt compilado
 

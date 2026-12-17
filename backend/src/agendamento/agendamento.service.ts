@@ -83,7 +83,7 @@ export async function criarAgendamento(dataHoraInicio: string, dataHoraFim: stri
         throw new Error("Profissional já possui agendamento neste horário em outra sala.");
     }
 
-    return prisma.agendamento.create({
+    const agendamento = await prisma.agendamento.create({
         data: {
             dataHoraInicio: new Date(dataHoraInicio),
             dataHoraFim: new Date(dataHoraFim),
@@ -94,6 +94,14 @@ export async function criarAgendamento(dataHoraInicio: string, dataHoraFim: stri
             status: "PENDENTE"
         }
     });
+
+    // Garante que o paciente apareça para o profissional do agendamento
+    await prisma.paciente.updateMany({
+        where: { id: Number(pacienteId) },
+        data: { profissionalId: Number(usuarioId) }
+    });
+
+    return agendamento;
 }
 
 export async function listarAgendamentosPorRole(role: string, userId: number) {
@@ -152,8 +160,18 @@ export async function listarAgendamentosPorRole(role: string, userId: number) {
 }
 
 export async function atualizarStatusAgendamento(id: number, status: StatusAgendamento) {
-    return prisma.agendamento.update({
+    const agendamento = await prisma.agendamento.update({
         where: { id },
         data: { status }
     });
+
+    // Ao confirmar, garante o vínculo do paciente com o profissional (cobre agendamentos antigos)
+    if (status === "CONFIRMADO") {
+        await prisma.paciente.updateMany({
+            where: { id: agendamento.pacienteId },
+            data: { profissionalId: agendamento.usuarioId }
+        });
+    }
+
+    return agendamento;
 }

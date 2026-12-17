@@ -26,6 +26,12 @@ enum StatusSala {
   LIMPEZA
 }
 
+enum GoogleSheetsConnectionStatus {
+  CONNECTED
+  ERROR
+  DISCONNECTED
+}
+
 model Usuario {
   id       Int      @id @default(autoincrement())
   nome     String
@@ -42,6 +48,9 @@ model Usuario {
   respostas      IAResponse[]
   refreshTokens  RefreshToken[]
   agendamentos   Agendamento[]
+  googleSheetsConnection GoogleSheetsConnection?
+  googleSheetsOAuthStates GoogleSheetsOAuthState[]
+  googleSheetsSyncLogs GoogleSheetsSyncLog[]
 
   @@index([tenantId])
 }
@@ -158,4 +167,65 @@ model IAResponse {
   sessao   Sessao?   @relation(fields: [sessaoId], references: [id])
 
   @@index([tenantId])
+}
+
+model GoogleSheetsConnection {
+  id                    String                        @id @default(cuid())
+  usuarioId             Int                           @unique
+  tenantId              String                        @default("default")
+  googleEmail           String?
+  googleSub             String?
+  refreshTokenEncrypted String?
+  spreadsheetId         String?
+  spreadsheetName       String?
+  config                Json?
+  enabled               Boolean                       @default(false)
+  status                GoogleSheetsConnectionStatus  @default(DISCONNECTED)
+  lastSyncAt            DateTime?
+  lastSyncStatus        String?
+  lastSyncError         String?
+  syncLockedUntil       DateTime?
+  createdAt             DateTime                      @default(now())
+  updatedAt             DateTime                      @updatedAt
+
+  usuario Usuario                  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  logs    GoogleSheetsSyncLog[]
+
+  @@index([tenantId])
+  @@index([status])
+}
+
+model GoogleSheetsOAuthState {
+  id         String    @id @default(cuid())
+  stateHash  String    @unique
+  usuarioId  Int
+  tenantId   String    @default("default")
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@index([usuarioId])
+  @@index([expiresAt])
+}
+
+model GoogleSheetsSyncLog {
+  id          String    @id @default(cuid())
+  connectionId String
+  usuarioId   Int
+  tenantId    String    @default("default")
+  status      String    @default("RUNNING")
+  datasets    Json?
+  errorCode   String?
+  errorMessage String?
+  startedAt   DateTime  @default(now())
+  finishedAt  DateTime?
+  durationMs  Int?
+
+  connection GoogleSheetsConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  usuario    Usuario                  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@index([connectionId, startedAt])
+  @@index([usuarioId, startedAt])
 }

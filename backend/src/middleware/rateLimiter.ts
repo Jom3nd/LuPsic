@@ -25,3 +25,31 @@ export const generalLimiter = rateLimit({
     message: 'Muitas requisições. Tente novamente mais tarde.',
     skip: isRateLimitDisabled
 });
+
+export const googleSheetsLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 60,
+    message: { error: 'Muitas requisições para a integração Google Sheets. Tente novamente em instantes.' },
+    skip: isRateLimitDisabled
+});
+
+export const googleSheetsSyncLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 10,
+    message: { error: 'Muitas sincronizações em pouco tempo. Aguarde antes de tentar novamente.' },
+    skip: isRateLimitDisabled
+});
+
+export const googleSheetsOAuthLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    message: { error: 'Muitas tentativas de conexão Google. Tente novamente mais tarde.' },
+    skip: isRateLimitDisabled
+});
+
+export const planilhasLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 60,
+    message: { error: 'Muitas requisições de planilhas. Tente novamente em instantes.' },
+    skip: isRateLimitDisabled
+});
