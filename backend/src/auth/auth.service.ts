@@ -2,6 +2,7 @@ import prisma from "../lib/prisma";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { Role } from "@prisma/client";
+import { randomUUID } from "crypto";
 import { TokenPayload } from "../types";
 import { gerarUsernameUnico } from "./username";
 
@@ -44,13 +45,13 @@ function gerarTokens(payload: TokenPayload): { accessToken: string; refreshToken
     const accessToken = jwt.sign(
         { id: payload.id, email: payload.email, role: payload.role },
         secret,
-        { expiresIn: "15m" }
+        { expiresIn: "15m", jwtid: randomUUID() }
     );
 
     const refreshToken = jwt.sign(
         { id: payload.id, email: payload.email, role: payload.role },
         secret,
-        { expiresIn: "7d" }
+        { expiresIn: "7d", jwtid: randomUUID() }
     );
 
     return { accessToken, refreshToken };
@@ -179,21 +180,23 @@ export async function registrarPaciente(nome: string, idade: number, email: stri
     });
 }
 
-export async function login(email: string, senha: string, expectedRole?: Role) {
-    const cleanEmail = email.trim().toLowerCase();
+export async function login(identifier: string, senha: string, expectedRole?: Role) {
+    const term = identifier.trim();
     const usuario = await prisma.usuario.findFirst({
         where : {
-            email: {
-                equals: cleanEmail,
-                mode: 'insensitive'
-            }
+            OR: [
+                { email: { equals: term, mode: 'insensitive' } },
+                { username: { equals: term.toUpperCase() } },
+            ]
         },
         select: {
             id: true,
             email: true,
+            username: true,
             nome: true,
             senha: true,
-            role: true
+            role: true,
+            deveAlterarSenha: true
         }
     })
 
@@ -231,20 +234,22 @@ export async function login(email: string, senha: string, expectedRole?: Role) {
         user: {
             id: usuario.id,
             nome: usuario.nome,
+            username: usuario.username,
             email: usuario.email,
-            role: usuario.role
+            role: usuario.role,
+            deveAlterarSenha: usuario.deveAlterarSenha
         }
     };
 }
 
-export async function loginPaciente(email: string, senha: string) {
-    const cleanEmail = email.trim().toLowerCase();
+export async function loginPaciente(identifier: string, senha: string) {
+    const term = identifier.trim();
     const usuarioPaciente = await prisma.usuario.findFirst({
         where : {
-            email: {
-                equals: cleanEmail,
-                mode: 'insensitive'
-            },
+            OR: [
+                { email: { equals: term, mode: 'insensitive' } },
+                { username: { equals: term.toUpperCase() } },
+            ],
             role: Role.PACIENTE 
         },
         include: {
@@ -292,8 +297,10 @@ export async function loginPaciente(email: string, senha: string) {
             id: pacienteClinicoId, // ID clínico da tabela Paciente
             usuarioId: usuarioPaciente.id,   // ID de autenticação
             nome: usuarioPaciente.nome,
+            username: usuarioPaciente.username,
             email: usuarioPaciente.email,
-            role: "PACIENTE" as const
+            role: "PACIENTE" as const,
+            deveAlterarSenha: usuarioPaciente.deveAlterarSenha
         }
     };
 }

@@ -28,10 +28,11 @@ const registerPacienteSchema = Joi.object({
 });
 
 const loginSchema = Joi.object({
-    email: Joi.string().trim().lowercase().email().required(),
+    identifier: Joi.string().trim().min(2).max(254),
+    email: Joi.string().trim().lowercase().email(),
     senha: Joi.string().required(),
     role: Joi.string().valid('MASTER', 'PROFISSIONAL', 'FUNCIONARIO', 'PACIENTE').optional()
-});
+}).or('identifier', 'email');
 
 function getCookieOptions(type: "access" | "refresh") {
     const isProduction = process.env.NODE_ENV === 'production';
@@ -134,17 +135,17 @@ export async function registrarFuncionario(req: Request, res: Response) {
 
 export async function login(req: Request, res: Response) {
     try {
-        const { email, senha, role } = req.body;
+        const { identifier, email, senha, role } = req.body;
 
         // Validar inputs com Joi
-        const { error, value } = loginSchema.validate({ email, senha, role });
+        const { error, value } = loginSchema.validate({ identifier, email, senha, role });
         if (error) {
             return res.status(400).json({
                 error: error.details[0].message
             });
         }
 
-        const data = await authService.login(value.email, value.senha, value.role);
+        const data = await authService.login(value.identifier ?? value.email, value.senha, value.role);
 
         // Definir cookies httpOnly
         clearAuthCookies(req, res);
@@ -163,16 +164,16 @@ export async function login(req: Request, res: Response) {
 
 export async function loginPaciente(req: Request, res: Response) {
     try {
-        const { email, senha } = req.body;
+        const { identifier, email, senha } = req.body;
 
-        const { error, value } = loginSchema.validate({ email, senha });
+        const { error, value } = loginSchema.validate({ identifier, email, senha });
         if (error) {
             return res.status(400).json({
                 error: error.details[0].message
             });
         }
 
-        const data = await authService.loginPaciente(value.email, value.senha);
+        const data = await authService.loginPaciente(value.identifier ?? value.email, value.senha);
 
         clearAuthCookies(req, res);
         res.cookie('accessToken', data.accessToken, getCookieOptions("access"));
