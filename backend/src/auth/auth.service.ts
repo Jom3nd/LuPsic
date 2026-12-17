@@ -3,6 +3,7 @@ import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { Role } from "@prisma/client";
 import { TokenPayload } from "../types";
+import { gerarUsernameUnico } from "./username";
 
 function validatePasswordStrength(password: string): void {
     if (password.length < 8) {
@@ -77,10 +78,12 @@ export async function registrarProfissional(nome: string, email: string, senha: 
 
     validatePasswordStrength(senha);
     const senhaHash = await bcrypt.hash(senha, 10);
+    const username = await gerarUsernameUnico(nome);
 
     const usuario = await prisma.usuario.create({
         data: {
             nome,
+            username,
             email: cleanEmail,
             senha: senhaHash,
             especialidade,
@@ -89,6 +92,7 @@ export async function registrarProfissional(nome: string, email: string, senha: 
         select: {
             id: true,
             nome: true,
+            username: true,
             email: true,
             especialidade: true,
             role: true
@@ -108,10 +112,12 @@ export async function registrarFuncionario(nome: string, email: string, senha: s
 
     validatePasswordStrength(senha);
     const senhaHash = await bcrypt.hash(senha, 10);
+    const username = await gerarUsernameUnico(nome);
 
     const usuario = await prisma.usuario.create({
         data: {
             nome,
+            username,
             email: cleanEmail,
             senha: senhaHash,
             role: Role.FUNCIONARIO
@@ -119,6 +125,7 @@ export async function registrarFuncionario(nome: string, email: string, senha: s
         select: {
             id: true,
             nome: true,
+            username: true,
             email: true,
             role: true
         }
@@ -139,10 +146,12 @@ export async function registrarPaciente(nome: string, idade: number, email: stri
     const senhaHash = await bcrypt.hash(senha, 10);
 
     return await prisma.$transaction(async (tx) => {
+        const username = await gerarUsernameUnico(nome, tx as any);
         // 1. Cria a conta de acesso global
         const usuario = await tx.usuario.create({
             data: {
                 nome,
+                username,
                 email: cleanEmail,
                 senha: senhaHash,
                 role: Role.PACIENTE
@@ -163,6 +172,7 @@ export async function registrarPaciente(nome: string, idade: number, email: stri
             id: paciente.id,
             usuarioId: usuario.id,
             nome: usuario.nome,
+            username: usuario.username,
             email: usuario.email,
             idade: paciente.idade
         };

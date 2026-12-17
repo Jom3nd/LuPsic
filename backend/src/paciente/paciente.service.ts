@@ -1,5 +1,6 @@
 import prisma from "../lib/prisma";
 import bcrypt from "bcrypt";
+import { gerarUsernameUnico } from "../auth/username";
 
 interface CriarPacienteDTO {
     nome: string;
@@ -20,9 +21,11 @@ export async function criarPaciente(data: CriarPacienteDTO, userId: number) {
         : await bcrypt.hash("senhaPadrao123", 10); // Senha padrão caso não seja fornecida
         
     return await prisma.$transaction(async (tx) => {
+        const username = await gerarUsernameUnico(data.nome, tx as any);
         const novoUsuario = await tx.usuario.create({
             data: {
                 nome: data.nome,
+                username,
                 email: data.email,
                 senha: hashSenha,
                 role: "PACIENTE",

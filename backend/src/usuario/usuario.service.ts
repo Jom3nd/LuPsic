@@ -1,23 +1,30 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../lib/prisma";
 import bcrypt from 'bcrypt';
+import { gerarUsernameUnico } from "../auth/username";
 
 //Evita vazamento de dados selecionando apenas o necessário do Usuário
 const usuarioSelect = { 
     id: true,
     nome: true,
+    username: true,
     email: true,
     especialidade: true,
     criadoEm: true,
-    role: true
+    role: true,
+    deveAlterarSenha: true
 };
 
-export async function criarUsuario(data: Prisma.UsuarioCreateInput & { especialidade?: string }) {
+export async function criarUsuario(data: { nome: string; email: string; senha: string; especialidade?: string }) {
     const hashSenha = await bcrypt.hash(data.senha, 10);
+    const username = await gerarUsernameUnico(data.nome);
     return await prisma.usuario.create({
         data: {
-            ...data,
+            nome: data.nome,
+            username,
+            email: data.email,
             senha: hashSenha,
+            especialidade: data.especialidade,
         },
         select: usuarioSelect
     });
@@ -59,6 +66,7 @@ export async function listarProfissionais() {
         select: {
             id: true,
             nome: true,
+            username: true,
             email: true,
             especialidade: true
         }

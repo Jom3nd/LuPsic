@@ -35,12 +35,12 @@ beforeAll(async () => {
     // Cria profissional diretamente no banco (rota de registro exige MASTER)
     const hash = await bcrypt.hash(SENHA, 10);
     const prof = await prisma.usuario.create({
-        data: { nome: 'Prof Auth Test', email: EMAIL_PROF, senha: hash, role: 'PROFISSIONAL' }
+        data: { nome: 'Prof Auth Test', username: `AUTHPROF${TS}`, email: EMAIL_PROF, senha: hash, role: 'PROFISSIONAL' }
     });
     usuarioProfId = prof.id;
 
     const pacienteSemPerfil = await prisma.usuario.create({
-        data: { nome: 'Paciente Sem Perfil', email: EMAIL_PAC_SEM_PERFIL, senha: hash, role: 'PACIENTE' }
+        data: { nome: 'Paciente Sem Perfil', username: `AUTHPACNP${TS}`, email: EMAIL_PAC_SEM_PERFIL, senha: hash, role: 'PACIENTE' }
     });
     usuarioPacSemPerfilId = pacienteSemPerfil.id;
 });

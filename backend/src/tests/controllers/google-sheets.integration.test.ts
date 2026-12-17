@@ -294,20 +294,20 @@ describe('Integração Google Sheets OAuth', () => {
 
     const hash = await bcrypt.hash(SENHA, 10);
     const prof = await prisma.usuario.create({
-      data: { nome: 'Prof Google Sheets', email: EMAIL_PROF, senha: hash, role: 'PROFISSIONAL' },
+      data: { nome: 'Prof Google Sheets', username: `GSPROF${TS}`, email: EMAIL_PROF, senha: hash, role: 'PROFISSIONAL' },
     });
     profId = prof.id;
     const func = await prisma.usuario.create({
-      data: { nome: 'Func Google Sheets', email: EMAIL_FUNC, senha: hash, role: 'FUNCIONARIO' },
+      data: { nome: 'Func Google Sheets', username: `GSFUNC${TS}`, email: EMAIL_FUNC, senha: hash, role: 'FUNCIONARIO' },
     });
     funcId = func.id;
 
     const pacUserA = await prisma.usuario.create({
-      data: { nome: 'Paciente A', email: EMAIL_PAC_A, senha: hash, role: 'PACIENTE' },
+      data: { nome: 'Paciente A', username: `GSPACA${TS}`, email: EMAIL_PAC_A, senha: hash, role: 'PACIENTE' },
     });
     pacUserAId = pacUserA.id;
     const pacUserB = await prisma.usuario.create({
-      data: { nome: 'Paciente B', email: EMAIL_PAC_B, senha: hash, role: 'PACIENTE' },
+      data: { nome: 'Paciente B', username: `GSPACB${TS}`, email: EMAIL_PAC_B, senha: hash, role: 'PACIENTE' },
     });
     pacUserBId = pacUserB.id;
 

@@ -18,7 +18,7 @@ afterAll(async () => {
 app.post('/register-profissional-mock', async (req, res) => {
     const { nome, email, senha } = req.body;
     try {
-        const usuario = await usuarioService.criarUsuario({ nome, email, senha, role: 'PROFISSIONAL' });
+        const usuario = await usuarioService.criarUsuario({ nome, email, senha });
         return res.status(201).json(usuario);
     } catch (error: any) {
         return res.status(500).json({ error: 'Erro' });

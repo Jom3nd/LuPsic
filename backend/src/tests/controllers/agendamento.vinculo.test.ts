@@ -34,19 +34,19 @@ beforeAll(async () => {
     const hash = await bcrypt.hash('Senha@Test1!', 10);
 
     const prof = await prisma.usuario.create({
-        data: { nome: 'Prof Vinc Test', email: `vinc_prof_${TS}@lupsitest.com`, senha: hash, role: 'PROFISSIONAL' }
+        data: { nome: 'Prof Vinc Test', username: `VINCPROF${TS}`, email: `vinc_prof_${TS}@lupsitest.com`, senha: hash, role: 'PROFISSIONAL' }
     });
     profissionalId = prof.id;
 
     const pacUsr = await prisma.usuario.create({
-        data: { nome: 'Pac Vinc Test', email: `vinc_pac_${TS}@lupsitest.com`, senha: hash, role: 'PACIENTE' }
+        data: { nome: 'Pac Vinc Test', username: `VINCPAC${TS}`, email: `vinc_pac_${TS}@lupsitest.com`, senha: hash, role: 'PACIENTE' }
     });
     pacienteUsuarioId = pacUsr.id;
     const pac = await prisma.paciente.create({ data: { idade: 30, usuarioId: pacUsr.id } });
     pacienteId = pac.id;
 
     const pac2Usr = await prisma.usuario.create({
-        data: { nome: 'Pac2 Vinc Test', email: `vinc_pac2_${TS}@lupsitest.com`, senha: hash, role: 'PACIENTE' }
+        data: { nome: 'Pac2 Vinc Test', username: `VINCPAC2${TS}`, email: `vinc_pac2_${TS}@lupsitest.com`, senha: hash, role: 'PACIENTE' }
     });
     paciente2UsuarioId = pac2Usr.id;
     const pac2 = await prisma.paciente.create({ data: { idade: 25, usuarioId: pac2Usr.id } });

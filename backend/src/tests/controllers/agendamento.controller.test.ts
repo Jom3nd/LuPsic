@@ -35,13 +35,13 @@ beforeAll(async () => {
 
     // Cria profissional
     const prof = await prisma.usuario.create({
-        data: { nome: 'Prof Agend Test', email: `agend_prof_${TS}@lupsitest.com`, senha: hash, role: 'PROFISSIONAL' }
+        data: { nome: 'Prof Agend Test', username: `AGENDPROF${TS}`, email: `agend_prof_${TS}@lupsitest.com`, senha: hash, role: 'PROFISSIONAL' }
     });
     profissionalId = prof.id;
 
     // Cria paciente (usuário + perfil)
     const pacUsr = await prisma.usuario.create({
-        data: { nome: 'Pac Agend Test', email: `agend_pac_${TS}@lupsitest.com`, senha: hash, role: 'PACIENTE' }
+        data: { nome: 'Pac Agend Test', username: `AGENDPAC${TS}`, email: `agend_pac_${TS}@lupsitest.com`, senha: hash, role: 'PACIENTE' }
     });
     pacienteUsuarioId = pacUsr.id;
     const pac = await prisma.paciente.create({

@@ -23,7 +23,7 @@ let pacienteId: number;
 beforeAll(async () => {
     const hash = await bcrypt.hash('Senha@Test1!', 10);
     const prof = await prisma.usuario.create({
-        data: { nome: 'Prof Pac Test', email: `pac_prof_${TS}@lupsitest.com`, senha: hash, role: 'PROFISSIONAL' }
+        data: { nome: 'Prof Pac Test', username: `PACPROF${TS}`, email: `pac_prof_${TS}@lupsitest.com`, senha: hash, role: 'PROFISSIONAL' }
     });
     profissionalId = prof.id;
     mockUser = { id: profissionalId, role: 'PROFISSIONAL' };

@@ -349,24 +349,24 @@ describe('Planilhas — API Google, importação, exportação e isolamento', ()
 
     const hash = await bcrypt.hash(SENHA, 10);
     const profA = await prisma.usuario.create({
-      data: { nome: 'Prof Planilhas A', email: EMAIL_PROF_A, senha: hash, role: 'PROFISSIONAL' },
+      data: { nome: 'Prof Planilhas A', username: `PLANPROFA${TS}`, email: EMAIL_PROF_A, senha: hash, role: 'PROFISSIONAL' },
     });
     profAId = profA.id;
     const profB = await prisma.usuario.create({
-      data: { nome: 'Prof Planilhas B', email: EMAIL_PROF_B, senha: hash, role: 'PROFISSIONAL' },
+      data: { nome: 'Prof Planilhas B', username: `PLANPROFB${TS}`, email: EMAIL_PROF_B, senha: hash, role: 'PROFISSIONAL' },
     });
     profBId = profB.id;
     const func = await prisma.usuario.create({
-      data: { nome: 'Func Planilhas', email: EMAIL_FUNC, senha: hash, role: 'FUNCIONARIO' },
+      data: { nome: 'Func Planilhas', username: `PLANFUNC${TS}`, email: EMAIL_FUNC, senha: hash, role: 'FUNCIONARIO' },
     });
     funcId = func.id;
 
     const pacUserA = await prisma.usuario.create({
-      data: { nome: 'Paciente A', email: EMAIL_PAC_A, senha: hash, role: 'PACIENTE' },
+      data: { nome: 'Paciente A', username: `PLANPACA${TS}`, email: EMAIL_PAC_A, senha: hash, role: 'PACIENTE' },
     });
     pacUserAId = pacUserA.id;
     const pacUserB = await prisma.usuario.create({
-      data: { nome: 'Paciente B', email: EMAIL_PAC_B, senha: hash, role: 'PACIENTE' },
+      data: { nome: 'Paciente B', username: `PLANPACB${TS}`, email: EMAIL_PAC_B, senha: hash, role: 'PACIENTE' },
     });
     pacUserBId = pacUserB.id;
 
