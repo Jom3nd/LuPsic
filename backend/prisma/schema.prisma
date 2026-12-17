@@ -35,10 +35,12 @@ enum GoogleSheetsConnectionStatus {
 model Usuario {
   id       Int      @id @default(autoincrement())
   nome     String
+  username String
   email    String   @unique
   senha    String
   especialidade String?
   role     Role     @default(PROFISSIONAL)
+  deveAlterarSenha Boolean @default(false)
   tenantId String   @default("default") // Identificador do tenant (clínica)
   criadoEm DateTime @default(now())
 
@@ -52,6 +54,7 @@ model Usuario {
   googleSheetsOAuthStates GoogleSheetsOAuthState[]
   googleSheetsSyncLogs GoogleSheetsSyncLog[]
 
+  @@unique([tenantId, username])
   @@index([tenantId])
 }
 
