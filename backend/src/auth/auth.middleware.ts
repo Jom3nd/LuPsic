@@ -27,6 +27,13 @@ export function autenticarToken(req: AuthRequest, res: Response, next: NextFunct
 
         req.user = decode;
 
+        const pathname = req.originalUrl.split('?')[0];
+        const allowedWithPendingPassword = pathname === '/auth/alterar-senha' || pathname === '/auth/logout';
+        if (decode.mustChangePassword && !allowedWithPendingPassword) {
+            res.status(403).json({ error: 'Alteração de senha obrigatória' });
+            return;
+        }
+
         next();
     } catch {
         res.status(401).json({ error: "Token inválido" });

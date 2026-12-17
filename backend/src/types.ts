@@ -4,6 +4,7 @@ export interface TokenPayload {
     id: number;
     email: string;
     role: "MASTER" | "PROFISSIONAL" | "FUNCIONARIO" | "PACIENTE";
+    mustChangePassword?: boolean;
 }
 
 export interface AuthRequest extends Request {

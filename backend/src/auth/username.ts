@@ -11,6 +11,14 @@ interface UsernameDb {
 
 const PARTICULAS = new Set(['DE', 'DA', 'DO', 'DAS', 'DOS', 'E']);
 
+export function normalizarUsername(valor: string): string {
+  return valor
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+}
+
 export function gerarUsernameBase(nome: string): string {
   const tokens = nome
     .normalize('NFD')

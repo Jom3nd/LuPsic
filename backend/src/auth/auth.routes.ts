@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { registrarProfissional, registrarFuncionario, login, loginPaciente, registrarPaciente, refreshToken, logout } from "./auth.controller";
+import { registrarProfissional, registrarFuncionario, login, loginPaciente, registrarPaciente, refreshToken, logout, alterarSenha } from "./auth.controller";
 
 import { autenticarToken, requireMaster } from "./auth.middleware";
 
@@ -11,6 +11,7 @@ router.post("/registrar/paciente", registrarPaciente);
 router.post("/login", login);
 router.post("/login/paciente", loginPaciente);
 router.post("/refresh", refreshToken);
+router.post("/alterar-senha", autenticarToken, alterarSenha);
 router.post("/logout", logout);
 
 export default router;

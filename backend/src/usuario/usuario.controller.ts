@@ -91,6 +91,50 @@ export async function atualizarUsuario(req: AuthRequest, res: Response) {
     }
 }
 
+export async function listarUsuariosAdmin(req: AuthRequest, res: Response) {
+    try {
+        const q = typeof req.query.q === 'string' ? req.query.q : '';
+        const usuarios = await usuarioService.listarUsuariosAdmin(q);
+        return res.status(200).json(usuarios);
+    } catch (error) {
+        return res.status(500).json({ error: 'Erro ao buscar usuários' });
+    }
+}
+
+export async function atualizarUsuarioAdmin(req: AuthRequest, res: Response) {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+        return res.status(400).json({ error: 'ID inválido' });
+    }
+
+    const { username, senha, deveAlterarSenha } = req.body ?? {};
+    if (username !== undefined && typeof username !== 'string') {
+        return res.status(400).json({ error: 'Username inválido' });
+    }
+    if (senha !== undefined && typeof senha !== 'string') {
+        return res.status(400).json({ error: 'Senha inválida' });
+    }
+    if (deveAlterarSenha !== undefined && typeof deveAlterarSenha !== 'boolean') {
+        return res.status(400).json({ error: 'Flag de alteração de senha inválida' });
+    }
+
+    try {
+        const usuario = await usuarioService.atualizarUsuarioAdmin(id, { username, senha, deveAlterarSenha });
+        return res.status(200).json(usuario);
+    } catch (error: any) {
+        if (error?.code === 'P2002') {
+            return res.status(400).json({ error: 'Username já cadastrado' });
+        }
+        if (error?.code === 'P2025') {
+            return res.status(404).json({ error: 'Usuário não encontrado' });
+        }
+        if (error instanceof Error && !(error as any).code) {
+            return res.status(400).json({ error: error.message });
+        }
+        return res.status(500).json({ error: 'Erro ao atualizar usuário' });
+    }
+}
+
 export async function listarProfissionais(req: Request, res: Response) {
     try {
         const profissionais = await usuarioService.listarProfissionais();

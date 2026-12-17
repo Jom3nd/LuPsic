@@ -34,6 +34,11 @@ const loginSchema = Joi.object({
     role: Joi.string().valid('MASTER', 'PROFISSIONAL', 'FUNCIONARIO', 'PACIENTE').optional()
 }).or('identifier', 'email');
 
+const alterarSenhaSchema = Joi.object({
+    senhaAtual: Joi.string().required(),
+    novaSenha: Joi.string().required()
+});
+
 function getCookieOptions(type: "access" | "refresh") {
     const isProduction = process.env.NODE_ENV === 'production';
 
@@ -246,6 +251,27 @@ export async function registrarPaciente(req: Request, res: Response) {
 /**
  * Endpoint para fazer logout
  */
+export async function alterarSenha(req: AuthRequest, res: Response) {
+    try {
+        const { error, value } = alterarSenhaSchema.validate({
+            senhaAtual: req.body.senhaAtual,
+            novaSenha: req.body.novaSenha
+        });
+        if (error) {
+            return res.status(400).json({ error: error.details[0].message });
+        }
+        if (!req.user?.id) {
+            return res.status(401).json({ error: 'Usuário não autenticado' });
+        }
+
+        const data = await authService.alterarSenha(req.user.id, value.senhaAtual, value.novaSenha);
+        clearAuthCookies(req, res);
+        return res.json(data);
+    } catch (error: unknown) {
+        return res.status(400).json({ error: getErrorMessage(error) || 'Erro ao alterar senha' });
+    }
+}
+
 export async function logout(req: Request, res: Response) {
     try {
         const { refreshToken } = req.cookies;

@@ -5,24 +5,7 @@ import { Role } from "@prisma/client";
 import { randomUUID } from "crypto";
 import { TokenPayload } from "../types";
 import { gerarUsernameUnico } from "./username";
-
-function validatePasswordStrength(password: string): void {
-    if (password.length < 8) {
-        throw new Error('Senha deve ter no mínimo 8 caracteres');
-    }
-    if (!/[A-Z]/.test(password)) {
-        throw new Error('Senha deve conter uma letra maiúscula');
-    }
-    if (!/[a-z]/.test(password)) {
-        throw new Error('Senha deve conter uma letra minúscula');
-    }
-    if (!/[0-9]/.test(password)) {
-        throw new Error('Senha deve conter um número');
-    }
-    if (!/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password)) {
-        throw new Error('Senha deve conter um caractere especial (!@#$%^&*)');
-    }
-}
+import { validatePasswordStrength } from "./password";
 
 async function emailExists(email: string): Promise<boolean> {
     return Boolean(await prisma.usuario.findFirst({
@@ -42,14 +25,21 @@ function getJwtSecret(): string {
 function gerarTokens(payload: TokenPayload): { accessToken: string; refreshToken: string } {
     const secret = getJwtSecret();
 
+    const tokenBody = {
+        id: payload.id,
+        email: payload.email,
+        role: payload.role,
+        ...(payload.mustChangePassword ? { mustChangePassword: true } : {})
+    };
+
     const accessToken = jwt.sign(
-        { id: payload.id, email: payload.email, role: payload.role },
+        tokenBody,
         secret,
         { expiresIn: "15m", jwtid: randomUUID() }
     );
 
     const refreshToken = jwt.sign(
-        { id: payload.id, email: payload.email, role: payload.role },
+        tokenBody,
         secret,
         { expiresIn: "7d", jwtid: randomUUID() }
     );
@@ -221,7 +211,8 @@ export async function login(identifier: string, senha: string, expectedRole?: Ro
     const tokenPayload: TokenPayload = {
         id: usuario.id,
         email: usuario.email,
-        role: usuario.role
+        role: usuario.role,
+        mustChangePassword: usuario.deveAlterarSenha
     };
 
     const { accessToken, refreshToken } = gerarTokens(tokenPayload);
@@ -282,7 +273,8 @@ export async function loginPaciente(identifier: string, senha: string) {
     const tokenPayload: TokenPayload = {
         id: usuarioPaciente.id,
         email: usuarioPaciente.email,
-        role: "PACIENTE"
+        role: "PACIENTE",
+        mustChangePassword: usuarioPaciente.deveAlterarSenha
     };
 
     const { accessToken, refreshToken } = gerarTokens(tokenPayload);
@@ -323,10 +315,11 @@ export async function refreshAccessToken(refreshToken: string) {
             {
                 id: decoded.id,
                 email: decoded.email,
-                role: decoded.role
+                role: decoded.role,
+                ...(decoded.mustChangePassword ? { mustChangePassword: true } : {})
             },
             secret,
-            { expiresIn: "15m" }
+            { expiresIn: "15m", jwtid: randomUUID() }
         );
 
         return {
@@ -336,6 +329,35 @@ export async function refreshAccessToken(refreshToken: string) {
     } catch {
         throw new Error('Falha ao renovar token');
     }
+}
+
+export async function alterarSenha(usuarioId: number, senhaAtual: string, novaSenha: string) {
+    const usuario = await prisma.usuario.findUnique({
+        where: { id: usuarioId },
+        select: { id: true, senha: true }
+    });
+
+    if (!usuario) {
+        throw new Error('Usuário não encontrado');
+    }
+
+    const senhaValida = await bcrypt.compare(senhaAtual, usuario.senha);
+    if (!senhaValida) {
+        throw new Error('Senha atual incorreta');
+    }
+
+    validatePasswordStrength(novaSenha);
+    const senhaHash = await bcrypt.hash(novaSenha, 10);
+
+    await prisma.$transaction([
+        prisma.usuario.update({
+            where: { id: usuarioId },
+            data: { senha: senhaHash, deveAlterarSenha: false }
+        }),
+        prisma.refreshToken.deleteMany({ where: { usuarioId } })
+    ]);
+
+    return { message: 'Senha alterada com sucesso' };
 }
 
 export async function logout(refreshToken: string) {
