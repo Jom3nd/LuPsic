@@ -11,11 +11,17 @@ export class GoogleSheetsError extends Error {
   }
 }
 
+export const GOOGLE_SHEETS_DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+
 export const GOOGLE_SHEETS_SCOPES = [
   'openid',
   'email',
-  'https://www.googleapis.com/auth/drive.file',
+  GOOGLE_SHEETS_DRIVE_SCOPE,
 ].join(' ');
+
+export function hasRequiredGoogleSheetsScope(scope: string | undefined): boolean {
+  return (scope ?? '').split(/\s+/).includes(GOOGLE_SHEETS_DRIVE_SCOPE);
+}
 
 export const DATASET_FIELDS = {
   pacientes: ['id', 'nome', 'email', 'idade', 'criadoEm'],

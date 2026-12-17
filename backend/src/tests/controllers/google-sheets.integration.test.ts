@@ -1,4 +1,4 @@
-import axios from 'axios';
+import axios, { type AxiosRequestConfig } from 'axios';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
@@ -32,8 +32,10 @@ const sheetStore = new Map<string, unknown[][]>();
 
 const mockState = {
   invalidGrantTokens: new Set<string>(),
+  missingScopeTokens: new Set<string>(),
   failValuesGetOnce: new Map<string, number>(),
   metadataErrors: new Map<string, number>(),
+  metadataScopeErrors: new Set<string>(),
   calls: [] as Array<{ method: string; url: string; data?: unknown }>,
 };
 
@@ -132,6 +134,17 @@ function setupGoogleMocks() {
             },
           };
         }
+        if (code === 'code-no-scope') {
+          return {
+            data: {
+              access_token: 'access-code-no-scope',
+              refresh_token: 'refresh-no-scope-RAW',
+              expires_in: 3600,
+              id_token: 'id-token-no-scope',
+              scope: 'openid email',
+            },
+          };
+        }
         throw axiosError(400, { error: 'invalid_grant' });
       }
 
@@ -140,10 +153,20 @@ function setupGoogleMocks() {
         if (mockState.invalidGrantTokens.has(refreshToken)) {
           throw axiosError(400, { error: 'invalid_grant' });
         }
+        if (mockState.missingScopeTokens.has(refreshToken)) {
+          return {
+            data: {
+              access_token: `access-limited-${refreshToken}`,
+              expires_in: 3600,
+              scope: 'openid email',
+            },
+          };
+        }
         return {
           data: {
             access_token: `access-refreshed-${refreshToken}`,
             expires_in: 3600,
+            scope: 'openid email https://www.googleapis.com/auth/drive.file',
           },
         };
       }
@@ -190,7 +213,7 @@ function setupGoogleMocks() {
     throw axiosError(500, { error: { message: 'unexpected post' } });
   });
 
-  const getSpy = jest.spyOn(axios, 'get').mockImplementation(async (url: string, config?: { params?: Record<string, string> }) => {
+  const getSpy = jest.spyOn(axios, 'get').mockImplementation(async (url: string, config?: AxiosRequestConfig) => {
     mockState.calls.push({ method: 'GET', url, data: config?.params });
 
     if (url === 'https://oauth2.googleapis.com/tokeninfo') {
@@ -242,6 +265,16 @@ function setupGoogleMocks() {
       const metaMatch = url.match(/\/spreadsheets\/([^/]+)$/);
       if (metaMatch) {
         const spreadsheetId = metaMatch[1];
+        if (mockState.metadataScopeErrors.has(spreadsheetId)) {
+          throw axiosError(403, {
+            error: {
+              code: 403,
+              message: 'Request had insufficient authentication scopes.',
+              status: 'PERMISSION_DENIED',
+              details: [{ reason: 'ACCESS_TOKEN_SCOPE_INSUFFICIENT' }],
+            },
+          });
+        }
         const forcedError = mockState.metadataErrors.get(spreadsheetId);
         if (forcedError) {
           throw axiosError(forcedError, { error: { message: forcedError === 403 ? 'forbidden' : 'not found' } });
@@ -337,8 +370,10 @@ describe('Integração Google Sheets OAuth', () => {
   beforeEach(() => {
     mockState.calls.length = 0;
     mockState.invalidGrantTokens.clear();
+    mockState.missingScopeTokens.clear();
     mockState.failValuesGetOnce.clear();
     mockState.metadataErrors.clear();
+    mockState.metadataScopeErrors.clear();
   });
 
   afterAll(async () => {
@@ -402,6 +437,21 @@ describe('Integração Google Sheets OAuth', () => {
     expect(jsonResponse.status).toBe(200);
     expect(new URL(jsonResponse.body.url).origin).toBe('https://accounts.google.com');
     expect(new URL(jsonResponse.body.url).searchParams.get('state')).toBeTruthy();
+  });
+
+  it('rejeita OAuth sem o escopo drive.file e não salva a conexão', async () => {
+    const state = await startOAuthAndGetState(tokenProf);
+
+    const callback = await request(app)
+      .get('/integracoes/google-sheets/oauth/callback')
+      .query({ code: 'code-no-scope', state });
+
+    expect(callback.status).toBe(302);
+    expect(callback.headers.location).toBe(
+      `${FRONTEND_URL}/integracoes?googleSheets=error&code=MISSING_REQUIRED_SCOPE`,
+    );
+    const connection = await prisma.googleSheetsConnection.findUnique({ where: { usuarioId: profId } });
+    expect(connection).toBeNull();
   });
 
   it('conclui OAuth, criptografa refresh token, consome state uma vez e isola usuários', async () => {
@@ -606,6 +656,25 @@ describe('Integração Google Sheets OAuth', () => {
     mockState.invalidGrantTokens.clear();
   });
 
+  it('detecta token existente sem drive.file no refresh e exige reconexão', async () => {
+    mockState.missingScopeTokens.add('refresh-a-RAW');
+    const response = await request(app)
+      .post('/integracoes/google-sheets/picker-token')
+      .set('Authorization', tokenProf);
+
+    expect(response.status).toBe(409);
+    expect(response.body.code).toBe('REAUTH_REQUIRED');
+    expect(response.body.error).toMatch(/reconecte/i);
+
+    const connection = await prisma.googleSheetsConnection.findUnique({ where: { usuarioId: profId } });
+    expect(connection?.status).toBe('ERROR');
+
+    await prisma.googleSheetsConnection.update({
+      where: { usuarioId: profId },
+      data: { status: 'CONNECTED', lastSyncError: null },
+    });
+  });
+
   it('informa planilha excluída/sem permissão e aba inválida', async () => {
     mockState.metadataErrors.set('sheet-deleted', 404);
     const deleted = await request(app)
@@ -622,6 +691,26 @@ describe('Integração Google Sheets OAuth', () => {
     expect(forbidden.status).toBe(403);
     expect(forbidden.body.code).toBe('GOOGLE_PERMISSION_DENIED');
     mockState.metadataErrors.clear();
+  });
+
+  it('mapeia 403 de escopo insuficiente da Sheets API para reconexão', async () => {
+    mockState.metadataScopeErrors.add('sheet-a');
+    const response = await request(app)
+      .post('/integracoes/google-sheets/testar')
+      .set('Authorization', tokenProf);
+
+    expect(response.status).toBe(409);
+    expect(response.body.code).toBe('REAUTH_REQUIRED');
+    expect(response.body.error).toMatch(/reconecte/i);
+
+    const connection = await prisma.googleSheetsConnection.findUnique({ where: { usuarioId: profId } });
+    expect(connection?.status).toBe('ERROR');
+
+    mockState.metadataScopeErrors.clear();
+    await prisma.googleSheetsConnection.update({
+      where: { usuarioId: profId },
+      data: { status: 'CONNECTED', lastSyncError: null },
+    });
   });
 
   it('repete falhas temporárias (429) com segurança e sem duplicar linhas', async () => {

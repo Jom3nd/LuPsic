@@ -24,6 +24,7 @@ import {
   GoogleSheetsError,
   GOOGLE_SHEETS_DATASETS,
   assertSpreadsheetId,
+  hasRequiredGoogleSheetsScope,
   normalizeSyncConfig,
   type GoogleSheetsDataset,
   type GoogleSheetsDatasetConfig,
@@ -166,6 +167,13 @@ export async function completeGoogleOAuth(input: { code: string; state: string }
   }
 
   const tokens = await exchangeGoogleCode(input.code);
+  if (!hasRequiredGoogleSheetsScope(tokens.scope)) {
+    throw new GoogleSheetsError(
+      'A conta Google não concedeu permissão de acesso ao Google Drive. Reconecte sua conta e autorize o acesso.',
+      400,
+      'MISSING_REQUIRED_SCOPE',
+    );
+  }
   if (!tokens.idToken) {
     throw new GoogleSheetsError('Conta Google não identificada', 400, 'INVALID_GOOGLE_ACCOUNT');
   }
@@ -292,7 +300,15 @@ async function getConnectionAccessToken(
 
   try {
     const refreshToken = decryptGoogleToken(connection.refreshTokenEncrypted);
-    return await refreshGoogleAccessToken(refreshToken);
+    const tokens = await refreshGoogleAccessToken(refreshToken);
+    if (tokens.scope && !hasRequiredGoogleSheetsScope(tokens.scope)) {
+      throw new GoogleSheetsError(
+        'Sua conexão Google não concedeu acesso às planilhas. Reconecte sua conta e autorize o acesso ao Google Drive.',
+        409,
+        'REAUTH_REQUIRED',
+      );
+    }
+    return { accessToken: tokens.accessToken, expiresIn: tokens.expiresIn };
   } catch (error) {
     const normalized = asGoogleSheetsError(error);
     if (normalized.code === 'REAUTH_REQUIRED') {

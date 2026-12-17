@@ -201,7 +201,9 @@ export async function verifyGoogleIdToken(idToken: string): Promise<GoogleAccoun
   return { email: info.email, sub: info.sub };
 }
 
-export async function refreshGoogleAccessToken(refreshToken: string): Promise<{ accessToken: string; expiresIn: number }> {
+export async function refreshGoogleAccessToken(
+  refreshToken: string,
+): Promise<{ accessToken: string; expiresIn: number; scope?: string }> {
   const { clientId, clientSecret } = getOAuthConfig();
   try {
     const response = await axios.post<GoogleTokenResponse>(
@@ -218,7 +220,7 @@ export async function refreshGoogleAccessToken(refreshToken: string): Promise<{ 
       },
     );
     const result = toTokenResult(response.data);
-    return { accessToken: result.accessToken, expiresIn: result.expiresIn };
+    return { accessToken: result.accessToken, expiresIn: result.expiresIn, scope: result.scope };
   } catch (error) {
     if (error instanceof GoogleSheetsError) throw error;
     if (axios.isAxiosError(error) && error.response?.data?.error === 'invalid_grant') {
@@ -262,9 +264,19 @@ function handleSheetsApiError(error: unknown): never {
     throw new GoogleSheetsError('Falha ao comunicar com o Google Sheets', 502, 'GOOGLE_SHEETS_ERROR');
   }
 
-  const axiosError = error as AxiosError<{ error?: { message?: string; status?: string } }>;
+  const axiosError = error as AxiosError<{
+    error?: {
+      message?: string;
+      status?: string;
+      details?: Array<{ reason?: string }>;
+    };
+  }>;
   const status = axiosError.response?.status;
-  const googleMessage = axiosError.response?.data?.error?.message ?? '';
+  const googleError = axiosError.response?.data?.error;
+  const googleMessage = googleError?.message ?? '';
+  const scopeInsufficient =
+    googleError?.details?.some((detail) => detail?.reason === 'ACCESS_TOKEN_SCOPE_INSUFFICIENT') ||
+    /insufficient authentication scopes/i.test(googleMessage);
   const retryAfterHeader = axiosError.response?.headers?.['retry-after'];
   const retryAfterSeconds = typeof retryAfterHeader === 'string' ? Number(retryAfterHeader) : NaN;
   const retryAfterMs = Number.isFinite(retryAfterSeconds) ? retryAfterSeconds * 1000 : undefined;
@@ -274,6 +286,13 @@ function handleSheetsApiError(error: unknown): never {
   }
   if (status === 401) {
     throw new GoogleSheetsError('Autorização Google expirada. Reconecte sua conta.', 409, 'REAUTH_REQUIRED');
+  }
+  if (status === 403 && scopeInsufficient) {
+    throw new GoogleSheetsError(
+      'Sua conexão Google não concedeu acesso às planilhas. Reconecte sua conta e autorize o acesso ao Google Drive.',
+      409,
+      'REAUTH_REQUIRED',
+    );
   }
   if (status === 403) {
     throw new GoogleSheetsError('Sem permissão para acessar a planilha selecionada', 403, 'GOOGLE_PERMISSION_DENIED');
