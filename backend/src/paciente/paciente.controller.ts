@@ -75,8 +75,8 @@ export async function deletarPaciente(req: AuthRequest, res: Response) {
         const id = Number(req.params.id);
         const userId = req.user?.id;
         if (!userId) return res.status(401).json({ error: 'Não autorizado' });
-
-        await pacienteService.deletarPaciente(id);
+ 
+        await pacienteService.deletarPaciente(id, userId);
         return res.status(204).send();
     } catch (error: any) {
         return res.status(400).json({ error: error.message || 'Erro ao deletar paciente' });

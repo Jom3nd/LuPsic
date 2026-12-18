@@ -55,10 +55,12 @@ export async function listarPacientes(profissionalId: number) {
     });
 }
 
-export async function getPacienteById(id: number) {
+export async function getPacienteById(id: number, userId: number) {
     return await prisma.paciente.findUnique({
         where: { id },
-        include: {
+        select: {
+            id: true,
+            profissionalId: true,
             usuario: {
                 select: { id: true, nome: true, email: true }
             }
@@ -68,7 +70,7 @@ export async function getPacienteById(id: number) {
 
 export async function atualizarPaciente(id: number, data: AtualizarPacienteDTO, userId: number) {
     // Primeiro verificamos se o paciente pertence ao usuário
-    const paciente = await getPacienteById(id);
+    const paciente = await getPacienteById(id, userId);
     if (!paciente) throw new Error("Paciente não encontrado ou acesso negado");
 
     const dadosUsuario: any = {};
@@ -101,7 +103,7 @@ export async function atualizarPaciente(id: number, data: AtualizarPacienteDTO, 
     });
 }
 
-export async function deletarPaciente(id: number) {
+export async function deletarPaciente(id: number, userId: number) {
     const paciente = await getPacienteById(id);
     if (!paciente) throw new Error("Paciente não encontrado");
 
